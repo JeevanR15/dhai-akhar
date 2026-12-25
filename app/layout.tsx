@@ -23,7 +23,12 @@ export const metadata: Metadata = {
   description: "Learn to read the language you already speak, a few letters at a time.",
 };
 
-export const viewport: Viewport = { themeColor: "#ffcb05" };
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffcb05" },
+    { media: "(prefers-color-scheme: dark)", color: "#17140a" },
+  ],
+};
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

@@ -3,7 +3,6 @@ import { unstable_cache } from "next/cache";
 import { SarvamAIClient, type SarvamAI } from "sarvamai";
 import { LANGUAGES } from "@/lib/languages.mjs";
 import { lesson, native, wordsIn } from "@/lib/reading.mjs";
-import { SAMPLES } from "@/lib/samples.mjs";
 
 export const maxDuration = 30;
 
@@ -13,7 +12,7 @@ type Code = keyof typeof LANGUAGES;
 const allowed = new Map(
   (Object.keys(LANGUAGES) as Code[]).map((lang) => [
     lang as string,
-    new Set<string>(wordsIn(lesson(SAMPLES[lang][0], lang).doc).map(native)),
+    new Set<string>(wordsIn(lesson(LANGUAGES[lang].sample, lang).doc).map(native)),
   ]),
 );
 

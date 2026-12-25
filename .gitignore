@@ -9,3 +9,9 @@ next-env.d.ts
 *.pem
 *.log
 .DS_Store
+
+# Planning notes, kept off GitHub
+notes/
+CLAUDE.md
+AGENTS.md
+.claude/
