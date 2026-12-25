@@ -5,17 +5,17 @@ Tick a box only after its check has passed. The hackathon closes at **12 AM on t
 Steps marked **You** need a person. Claude Code does the rest.
 
 <!-- progress:start -->
-**Progress: 6 of 80 steps done**
+**Progress: 16 of 80 steps done**
 
 | Day | Done | |
 |---|---|---|
-| Day 1 · 25 December: one sentence you can read and hear | 6 of 24 | ███░░░░░░░ |
+| Day 1 · 25 December: one sentence you can read and hear | 16 of 24 | ███████░░░ |
 | Day 2 · 26 December: a photo becomes a page you can read | 0 of 16 | ░░░░░░░░░░ |
 | Day 3 · 27 December: read it aloud, and it remembers you | 0 of 14 | ░░░░░░░░░░ |
 | Day 4 · 28 December: practice lines and real people | 0 of 14 | ░░░░░░░░░░ |
 | Day 5 · 29 December: finish and submit | 0 of 12 | ░░░░░░░░░░ |
 
-**Next step:** **You:** create an empty **public** GitHub repo called `dhai-akhar`
+**Next step:** **You:** have a free Vercel account linked to GitHub
 <!-- progress:end -->
 
 ## Points tracker
@@ -38,7 +38,7 @@ Steps marked **You** need a person. Claude Code does the rest.
 ## Day 1 · 25 December: one sentence you can read and hear
 
 ### Part A: Accounts and keys
-- [ ] **You:** create an empty **public** GitHub repo called `dhai-akhar`
+- [x] **You:** create an empty **public** GitHub repo called `dhai-akhar`
 - [x] **You:** create a Sarvam API key on Indus, the Sarvam dashboard
 - [x] **You:** put the key in `.env.local` as `SARVAM_API_KEY=...`. Never paste it into a chat
 - [ ] **You:** have a free Vercel account linked to GitHub
@@ -48,18 +48,18 @@ Steps marked **You** need a person. Claude Code does the rest.
 - [x] Add the engine, samples and tests. Check it: `npm test` passes
 - [x] Check that `.env.local` is ignored by git: `git check-ignore .env.local` prints the file name
 - [x] First commit, on this computer
-- [ ] **You:** push it to GitHub (split from the step above, because you push yourself)
+- [x] **You:** push it to GitHub (split from the step above, because you push yourself)
 
 ### Part C: The reading screen
-- [ ] Show a sample line in English letters, with a language picker for all ten languages
-- [ ] "Swap next letter" and "Back" change the line one step at a time
-- [ ] Show the new letter with its sound
-- [ ] Tapping a word shows how the whole word sounds
-- [ ] Check it on a phone-sized screen (360 px wide): nothing is cut off and nothing scrolls sideways
+- [x] Show a sample line in English letters, with a language picker for all ten languages
+- [x] "Swap next letter" and "Back" change the line one step at a time
+- [x] Show the new letter with its sound
+- [x] Tapping a word shows how the whole word sounds
+- [x] Check it on a phone-sized screen (360 px wide): nothing is cut off and nothing scrolls sideways
 
 ### Part D: Hear it (Bulbul)
-- [ ] Tapping a word plays it in that language
-- [ ] The same word is never paid for twice: the second tap makes no Sarvam call
+- [x] Tapping a word plays it in that language
+- [x] The same word is never paid for twice: the second tap makes no Sarvam call
 - [ ] **You:** listen to three words in a language you speak and say if they sound right
 
 ### Part E: Put it online
@@ -70,7 +70,7 @@ Steps marked **You** need a person. Claude Code does the rest.
 - [ ] **You:** post Checkpoint 1 on Discord with the sketch
 - [ ] **You:** send the "Send an update" form with the repo and live link
 - [ ] **You:** post on X or LinkedIn, then add the link on the hackathon wall
-- [ ] Write today's `LOG.md` entry
+- [x] Write today's `LOG.md` entry
 - [ ] Commit and push. Check it: GitHub shows a commit dated 25 December
 
 **Day 1 is done when** someone else can open the live link, swap letters in a sentence and hear a word.
