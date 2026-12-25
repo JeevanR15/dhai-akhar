@@ -1,20 +1,24 @@
-# Checkpoint 1 draft
-
-Not final: rewrite this to answer the checkpoint's exact questions. Add the live link, a screenshot and the sketch.
+# Checkpoint 1
 
 ## Discord
 
-**Dhai Akhar** · Track: Read More Books
+**1. What are you building, and who is it for?**
+Dhai Akhar helps you read a language you already speak. It shows a line in English letters, then swaps in the real letters a few at a time:
 
-Many people in India speak their mother tongue but can't read it. They know the words; only the letters are strange. Dhai Akhar shows a line in English letters, then swaps in the real letters a few at a time, so the words they already know teach them each sound.
+maa amma intiki raa → మా amma intiki రా → మా అమ్మ ఇంటికి రా
 
-**Built today:** a sample line in ten Indian languages, a button that swaps in the next letter, and tap a word to hear it with Sarvam's Bulbul.
+You already know the words, so they tell you what each new letter sounds like. It's for people who understand and speak their mother tongue but can't read its script.
 
-**What went wrong:** the marker on a new letter cut off the bottom of joined letters such as మ్మ, which is the worst thing to hide in a reading app. Fixed.
+**2. Why this idea?**
+Many people in India speak a language at home that they never learned to read. Alphabet charts treat them like beginners, but they already know the words. Only the letters are new. So we start from real sentences, not a chart.
 
-**Next:** take a photo of a real page and read it the same way, using Document AI.
+**3. Which track are you in?**
+Read More Books.
 
-Live link: _add_ · Repo: https://github.com/JeevanR15/dhai-akhar
+**4. A rough sketch of your main screen**
+Sketch attached. The first version is live too: ten Indian languages, and you can tap a word to hear it with Sarvam's Bulbul.
+Try it: https://dhai-akhar.vercel.app/
+Code: https://github.com/JeevanR15/dhai-akhar
 
 ## Social post
 
@@ -23,5 +27,7 @@ You speak Telugu but can't read it? You already know the words. Only the letters
 maa amma intiki raa → మా అమ్మ ఇంటికి రా
 
 I'm building Dhai Akhar, which swaps in the real letters a few at a time. Day 1: ten languages, and tap a word to hear it with Bulbul.
+
+https://dhai-akhar.vercel.app/
 
 @SarvamAI @SarvamForDevs #SarvamYearEndHackathon

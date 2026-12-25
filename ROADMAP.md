@@ -5,17 +5,17 @@ Tick a box only after its check has passed. The hackathon closes at **12 AM on t
 Steps marked **You** need a person. Claude Code does the rest.
 
 <!-- progress:start -->
-**Progress: 16 of 80 steps done**
+**Progress: 18 of 80 steps done**
 
 | Day | Done | |
 |---|---|---|
-| Day 1 · 25 December: one sentence you can read and hear | 16 of 24 | ███████░░░ |
+| Day 1 · 25 December: one sentence you can read and hear | 18 of 24 | ████████░░ |
 | Day 2 · 26 December: a photo becomes a page you can read | 0 of 16 | ░░░░░░░░░░ |
 | Day 3 · 27 December: read it aloud, and it remembers you | 0 of 14 | ░░░░░░░░░░ |
 | Day 4 · 28 December: practice lines and real people | 0 of 14 | ░░░░░░░░░░ |
 | Day 5 · 29 December: finish and submit | 0 of 12 | ░░░░░░░░░░ |
 
-**Next step:** **You:** have a free Vercel account linked to GitHub
+**Next step:** **You:** listen to three words in a language you speak and say if they sound right
 <!-- progress:end -->
 
 ## Points tracker
@@ -41,7 +41,7 @@ Steps marked **You** need a person. Claude Code does the rest.
 - [x] **You:** create an empty **public** GitHub repo called `dhai-akhar`
 - [x] **You:** create a Sarvam API key on Indus, the Sarvam dashboard
 - [x] **You:** put the key in `.env.local` as `SARVAM_API_KEY=...`. Never paste it into a chat
-- [ ] **You:** have a free Vercel account linked to GitHub
+- [x] **You:** have a free Vercel account linked to GitHub
 
 ### Part B: Project and engine
 - [x] Set up the Next.js app, `CLAUDE.md`, `ROADMAP.md` and `LOG.md`
@@ -63,7 +63,7 @@ Steps marked **You** need a person. Claude Code does the rest.
 - [ ] **You:** listen to three words in a language you speak and say if they sound right
 
 ### Part E: Put it online
-- [ ] **You:** import the repo in Vercel and add `SARVAM_API_KEY` in its settings
+- [x] **You:** import the repo in Vercel and add `SARVAM_API_KEY` in its settings
 - [ ] Open the live link on a phone. Check it: swap a letter and hear a word
 
 ### Part F: Finish the day (before 11:30 PM)
