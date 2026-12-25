@@ -5,11 +5,11 @@ Tick a box only after its check has passed. The hackathon closes at **12 AM on t
 Steps marked **You** need a person. Claude Code does the rest.
 
 <!-- progress:start -->
-**Progress: 4 of 80 steps done**
+**Progress: 6 of 80 steps done**
 
 | Day | Done | |
 |---|---|---|
-| Day 1 · 25 December: one sentence you can read and hear | 4 of 24 | ██░░░░░░░░ |
+| Day 1 · 25 December: one sentence you can read and hear | 6 of 24 | ███░░░░░░░ |
 | Day 2 · 26 December: a photo becomes a page you can read | 0 of 16 | ░░░░░░░░░░ |
 | Day 3 · 27 December: read it aloud, and it remembers you | 0 of 14 | ░░░░░░░░░░ |
 | Day 4 · 28 December: practice lines and real people | 0 of 14 | ░░░░░░░░░░ |
@@ -39,8 +39,8 @@ Steps marked **You** need a person. Claude Code does the rest.
 
 ### Part A: Accounts and keys
 - [ ] **You:** create an empty **public** GitHub repo called `dhai-akhar`
-- [ ] **You:** create a Sarvam API key on Indus, the Sarvam dashboard
-- [ ] **You:** put the key in `.env.local` as `SARVAM_API_KEY=...`. Never paste it into a chat
+- [x] **You:** create a Sarvam API key on Indus, the Sarvam dashboard
+- [x] **You:** put the key in `.env.local` as `SARVAM_API_KEY=...`. Never paste it into a chat
 - [ ] **You:** have a free Vercel account linked to GitHub
 
 ### Part B: Project and engine
