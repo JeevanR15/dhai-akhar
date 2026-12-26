@@ -4,26 +4,27 @@
 
 **Read the language you already speak.** &nbsp;[**Open the app →**](https://dhai-akhar.vercel.app/)
 
-Many people in India speak their mother tongue but can't read it. They know every word; only the letters are strange. Dhai Akhar shows a line in letters you can already read, then swaps in the real ones a few at a time. The words you know tell you how each new letter sounds.
+Many people in India speak their mother tongue but can't read it. They know every word; only the letters are strange. Dhai Akhar shows a line in letters you can already read, then swaps in the real ones from left to right. The words you know tell you how each new letter sounds.
 
-| Letters learned | What you see |
+| Letters swapped | What you see |
 |---|---|
 | none | maa amma intiki raa |
-| మ, ా | **మా** amma intiki raa |
-| ర | **మా** amma intiki **రా** |
-| క, ి | **మా** amma inti**కి రా** |
+| 1 | **మా** amma intiki raa |
+| 3 | **మా అమ్మ** intiki raa |
+| 5 | **మా అమ్మ ఇంటి**ki raa |
 | all | **మా అమ్మ ఇంటికి రా** |
 
 It is for people who speak the language, not for people learning it from zero.
 
-<img src="docs/screen.png" alt="The app: a half-swapped Telugu line on a white page, with the newest letter on a label over patterned blue endpaper" width="100%">
+<img src="docs/screen.png" alt="The app: a Telugu line on ruled notebook paper. The first half is printed in Telugu letters, the rest is handwritten in English letters, and the newest letter is on a taped snapshot" width="100%">
 
 ## What works today
 
 - **Ten languages:** Hindi, Marathi, Bengali, Gujarati, Punjabi, Odia, Tamil, Telugu, Kannada, Malayalam
-- **Swap letters** one step at a time, or drag the slider
+- **Swap letters** one at a time from left to right, or drag the slider
 - **Photo of a page:** take a picture of a printed page and read it the same way
-- **Tap any word** to hear it
+- **Play all** reads the whole page aloud and marks the sentence you are hearing. Or **tap any word** to hear only that one
+- **115 voices** to choose from: every Bulbul v4 Flash voice that Sarvam lists for narration and conversation
 - **Start from letters you know:** English, or any of the other scripts
 - **Paste your own text**, and **check yourself** on the letters you have met
 
@@ -34,8 +35,7 @@ It is for people who speak the language, not for people learning it from zero.
 | Product | What it does here |
 |---|---|
 | Document AI | Reads the text from a photo of a page. We keep the lines in the right script and drop headers and page numbers |
-| Bulbul v4 Flash | Says a word when you tap it |
-| Bulbul v3 | The same, for Odia and Malayalam |
+| Bulbul v4 Flash | Reads the page aloud, or says one word when you tap it, in the voice you choose |
 
 The swapping itself uses no AI. It is plain JavaScript, so it is instant and free.
 
@@ -51,18 +51,20 @@ cp .env.example .env.local    # then put your key in .env.local
 npm run dev                   # open http://localhost:3000
 ```
 
-Without a key, everything works except photos and the sound of words outside the samples. `npm test` checks the engine in all ten languages.
+Without a key, everything works except photos, other voices, and sound for your own text. `npm test` checks the engine in all ten languages.
 
 ## What is where
 
 ```
 app/page.tsx              the screen
-app/globals.css           the look: patterned endpaper and book types
+app/globals.css           the look: a ruled notebook on a yellow desk
+app/art.tsx               the pixel name, icons and other small drawings
 app/api/page/             sends a photo to Sarvam, then checks if it has been read
-app/api/speak/route.ts    asks Sarvam to say a word, and keeps the answer
-lib/engine.mjs            splits words into letters and decides what to swap next
-lib/languages.mjs         names, voices and sample lines
-lib/reading.mjs           small helpers, and cleaning up a photographed page
+app/api/speak/route.ts    asks Sarvam to say a word or a sentence, and keeps the answer
+lib/engine.mjs            splits words into letters and works out how each one sounds
+lib/languages.mjs         names, first voices and sample lines
+lib/voices.mjs            the list of voices
+lib/reading.mjs           cuts a page into sentences, and cleans up a photographed page
 lib/limits.ts             daily limits on paid Sarvam calls
 lib/shrink.ts             makes photos smaller before they are sent
 public/audio/             saved sounds for the sample lines
@@ -72,8 +74,9 @@ tests/                    engine tests
 ## Good to know
 
 - Spellings in English letters are approximate, and a native speaker has not checked the sample lines yet.
-- Photos go to Sarvam to be read, and so do the words you tap on your own text. We don't keep a copy of the photo or the page.
-- Photos and new words have a daily limit, to protect our Sarvam credits. The samples always work.
+- Photos go to Sarvam to be read, and so does your own text when you play it. We don't keep a copy of the photo or the page.
+- Photos and new sounds have a daily limit, to protect our Sarvam credits. The samples always play in their first voice.
+- A voice made for another language can read your page too, but it may have an accent. We have not listened to all of them.
 - Urdu, Kashmiri and Sindhi are left out. Their usual script often drops short vowels, so this method doesn't work for them as it is.
 
 ## About

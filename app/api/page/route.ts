@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { SarvamAIClient } from "sarvamai";
 import { LANGUAGES } from "@/lib/languages.mjs";
-import { allow, fail, paused } from "@/lib/limits";
+import { allow, fail, paused, visitorOf } from "@/lib/limits";
 
 export const maxDuration = 60;
 
@@ -16,7 +16,7 @@ export async function POST(request: Request) {
   }
   if (photo.type !== "image/jpeg" || photo.size > MAX_BYTES) return fail(413, "That photo is too big. Try a smaller one.");
   if (paused()) return fail(503, "Reading photos is switched off right now. You can still paste text or use the sample.");
-  if (!allow("photo", request)) {
+  if (!allow("photo", visitorOf(request))) {
     return fail(429, "Today's limit for photos is used up. You can still paste text or use the sample.");
   }
   try {

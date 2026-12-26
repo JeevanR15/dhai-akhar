@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parse, order, carry, canRead, LANG } from '../lib/engine.mjs';
 import { LANGUAGES } from '../lib/languages.mjs';
-import { MAX_TEXT, lesson, pageText } from '../lib/reading.mjs';
+import { MAX_TEXT, isSpeech, lesson, pageText, sentences, wordsIn } from '../lib/reading.mjs';
+import { VOICES, isVoice, voiceLabel } from '../lib/voices.mjs';
 
 const say = (text, lang) => parse(text, lang).map(d => d.p ?? d.w.map(y => y.r).join('')).join('');
 const SOUND = {
@@ -38,8 +39,8 @@ test('Telugu can be shown in Hindi letters', () => {
   assert.equal(hindi, 'इंटिकि रा');
 });
 for (const lang of Object.keys(LANG)) test(`${lang}: the sample opens partly swapped`, () => {
-  const { steps, half } = lesson(LANGUAGES[lang].sample, lang);
-  assert.ok(half > 0 && half < steps.length);
+  const { total, half } = lesson(LANGUAGES[lang].sample, lang);
+  assert.ok(half > 0 && half < total);
 });
 test('every engine language has a sample, a voice and a Sarvam code', () => {
   assert.deepEqual(Object.keys(LANGUAGES).sort(), Object.keys(LANG).sort());
@@ -60,4 +61,31 @@ test('a photographed page becomes clean lines in the right order', () => {
 test('a very long page is cut between words', () => {
   const text = pageText([{ text: 'అమ్మ '.repeat(1000) }], 'te');
   assert.ok(text.length <= MAX_TEXT && text.endsWith('అమ్మ'));
+});
+for (const lang of Object.keys(LANG)) test(`${lang}: the sample is read aloud as four whole sentences`, () => {
+  const { doc } = lesson(LANGUAGES[lang].sample, lang), said = sentences(doc);
+  assert.equal(said.length, 4);
+  assert.equal(said.at(-1).to, wordsIn(doc).length);
+  said.forEach((s, i) => { assert.equal(s.from, i ? said[i - 1].to : 0); assert.ok(isSpeech(s.text, lang)); });
+});
+test('a sentence keeps its numbers and drops other scripts', () => {
+  const said = sentences(parse('3. అమ్మ hello వచ్చింది\n"రా!"', 'te')).map(s => s.text);
+  assert.deepEqual(said, ['3. అమ్మ వచ్చింది', '"రా!']);
+  said.forEach(t => assert.ok(isSpeech(t, 'te')));
+});
+test('a page with no full stops is cut between words', () => {
+  const said = sentences(parse('అమ్మ '.repeat(200), 'te'));
+  assert.ok(said.length > 3 && said.every(s => isSpeech(s.text, 'te')));
+  assert.equal(said.at(-1).to, 200);
+});
+test('only one short sentence can be spoken at a time', () => {
+  assert.ok(isSpeech('అమ్మ', 'te'));
+  for (const bad of ['hello', '', '123', 'అమ్మ. రా.', 'అ'.repeat(400)]) assert.ok(!isSpeech(bad, 'te'), bad);
+});
+test('every voice is listed once, and each language starts with one of its own', () => {
+  const all = Object.values(VOICES).flatMap(v => [...v.narration, ...v.conversation]);
+  assert.equal(new Set(all).size, all.length);
+  assert.equal(all.length, 115);
+  for (const [lang, l] of Object.entries(LANGUAGES)) assert.ok(isVoice(l.voice) && l.voice.split('_')[1] === lang);
+  assert.equal(voiceLabel('harika_te_stories_dramatic'), 'Harika, stories dramatic');
 });
