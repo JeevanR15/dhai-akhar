@@ -16,7 +16,7 @@ Many people in India speak their mother tongue but can't read it. They know ever
 
 It is for people who speak the language, not for people learning it from zero.
 
-<img src="docs/screen.png" alt="The app: a half-swapped Telugu line on a station board, with the newest letter below it" width="100%">
+<img src="docs/screen.png" alt="The app: a half-swapped Telugu line on a white page, with the newest letter on a label over patterned blue endpaper" width="100%">
 
 ## What works today
 
@@ -57,7 +57,7 @@ Without a key, everything works except photos and the sound of words outside the
 
 ```
 app/page.tsx              the screen
-app/globals.css           the station board look
+app/globals.css           the look: patterned endpaper and book types
 app/api/page/             sends a photo to Sarvam, then checks if it has been read
 app/api/speak/route.ts    asks Sarvam to say a word, and keeps the answer
 lib/engine.mjs            splits words into letters and decides what to swap next

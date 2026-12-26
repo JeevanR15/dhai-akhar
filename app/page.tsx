@@ -49,6 +49,7 @@ export default function Home() {
   const known = new Set(steps.slice(0, step).flat());
   const before = new Set(steps.slice(0, Math.max(0, step - 1)).flat());
   const real = all.filter((y) => canRead(y, known));
+  const total = steps.flat().length;
   const fresh = [...new Map(real.filter((y) => !canRead(y, before)).map((y) => [y.t, y])).values()];
   const seen = (y: Syllable): string => (from === "en" ? y.r : carry(y, scriptOf(lang), from));
 
@@ -73,7 +74,7 @@ export default function Home() {
     go(study(LANGUAGES[next].sample, next).half);
   }
 
-  function putOnBoard() {
+  function readOwn() {
     const text = draft.trim();
     if (!wordsIn(study(text, lang).doc).length) {
       setNote(`There are no ${name} letters in that. Paste text in ${name} script, or change the language at the top.`);
@@ -127,7 +128,7 @@ export default function Home() {
       if (data?.state === "done") {
         setDraft(data.text);
         setNote("");
-        setPhoto({ state: "done", text: "Compare this with your page and fix any wrong words. Then put it on the board." });
+        setPhoto({ state: "done", text: "Compare this with your page and fix any wrong words. Then press “Read this page”." });
         box.current?.focus();
         return;
       }
@@ -207,7 +208,7 @@ export default function Home() {
   function nextQuestion(q: Quiz) {
     if (q.at + 1 < q.list.length) return setQuiz(question(q.list, q.at + 1, q.right));
     setQuiz(null);
-    setScore(`${q.right} of ${q.list.length} right.${q.right < q.list.length ? " Go back over the board and try again." : ""}`);
+    setScore(`${q.right} of ${q.list.length} right.${q.right < q.list.length ? " Go back over the page and try again." : ""}`);
   }
 
   let index = 0;
@@ -222,7 +223,16 @@ export default function Home() {
 
   return (
     <main>
-      <section className="band board">
+      <section className="cover" aria-label="New letter">
+        <div className="label" aria-live="polite">
+          {step === 0 && <p>No new letters yet. Read the page aloud first.</p>}
+          {fresh.slice(0, 3).map((y) => (
+            <span key={y.t}><b lang={lang}>{y.t}</b><i>{y.r}</i>{from !== "en" && <small>{seen(y)}</small>}</span>
+          ))}
+        </div>
+      </section>
+
+      <section className="page">
         <header>
           <h1><span lang="hi">ढाई</span> akhar</h1>
           <p className="pick">
@@ -238,6 +248,7 @@ export default function Home() {
               ))}
             </select>
           </p>
+          <a href="#own">Use a photo of your page</a>
         </header>
 
         <p className={words.length > 25 ? "line long" : "line"}>
@@ -249,7 +260,7 @@ export default function Home() {
                     {words[word].map((y, k) =>
                       canRead(y, known)
                         ? <b key={k} lang={lang} className={canRead(y, before) ? "" : "new"}>{y.t}</b>
-                        : <i key={k}>{seen(y)}</i>,
+                        : <i key={k} className={from === "en" ? "" : "script"}>{seen(y)}</i>,
                     )}
                   </button>
                 )}
@@ -264,30 +275,18 @@ export default function Home() {
             <><strong>{spoken(words[heard])}</strong> <b lang={lang}>{native(words[heard])}</b> {status}</>
           )}
         </p>
-      </section>
-
-      <section className="band learn">
-        <div className="fresh" aria-live="polite">
-          {step === 0 && <p>No new letters yet. Read the board aloud first.</p>}
-          {fresh.slice(0, 3).map((y) => (
-            <span key={y.t}><b lang={lang}>{y.t}</b>{y.r}{from !== "en" && ` · ${seen(y)}`}</span>
-          ))}
-        </div>
-        <div>
-          <div className="go">
-            <button disabled={step === 0} onClick={() => go(step - 1)}>Back</button>
-            <button className="next" disabled={step === steps.length} onClick={() => go(step + 1)}>Swap next letter</button>
-          </div>
+        <div className="steps">
+          <span className="mini" aria-hidden="true">
+            {fresh.length ? <><b lang={lang}>{fresh[0].t}</b><i>{fresh[0].r}</i></> : "No new letters yet"}
+          </span>
+          <button className="next" disabled={step === steps.length} onClick={() => go(step + 1)}>Swap next letter</button>
+          <button disabled={step === 0} onClick={() => go(step - 1)}>Back</button>
           <input type="range" min={0} max={steps.length} value={step} aria-label="Letters learned" onChange={(e) => go(+e.target.value)} />
-          <p>
-            {step === steps.length
-              ? `You are reading ${name}. Every letter on the board is real.`
-              : `You have met ${known.size} letters. ${Math.round((real.length / all.length) * 100)}% of the board is in real ${name} letters.`}
-          </p>
+          <p>{step === steps.length ? `Every letter is real ${name} now` : `${known.size} of ${total} letters`}</p>
         </div>
       </section>
 
-      <section className="band more">
+      <section className="more">
         <div>
           <h2>Can you read it now?</h2>
           {quiz ? (
@@ -322,8 +321,8 @@ export default function Home() {
             </>
           )}
         </div>
-        <div>
-          <h2>Use your own text</h2>
+        <div id="own">
+          <h2>Read your own page</h2>
           <p>Take a photo of a printed {name} page, or paste some text.</p>
           <label className="act photo" aria-disabled={photo?.state === "busy"}>
             Photo of a page
@@ -339,7 +338,7 @@ export default function Home() {
             {photo?.text ?? "Your photo goes to Sarvam to be read. We don't keep a copy. Words you tap are sent too, so they can be spoken."}
           </p>
           <textarea ref={box} lang={lang} aria-label="Your own text" maxLength={MAX_TEXT} value={draft} onChange={(e) => setDraft(e.target.value)} />
-          <button className="act" onClick={putOnBoard}>Put it on the board</button>
+          <button className="act" onClick={readOwn}>Read this page</button>
           {own && (
             <button className="act" onClick={() => { setOwn(""); setDraft(""); setNote(""); go(study(sample, lang).half); }}>
               Use the sample again
