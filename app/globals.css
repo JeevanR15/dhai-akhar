@@ -118,8 +118,8 @@ header .tag::before { content: ""; width: 11px; height: 11px; border-radius: 50%
   display: inline-block; max-width: 100%; min-height: 0; padding: 0; border: 0; background: none;
   font-weight: inherit; line-height: inherit; text-align: inherit; white-space: normal; overflow-wrap: anywhere;
 }
-.line .new { color: var(--red); background: var(--penbox) center / 100% 88% no-repeat; scroll-margin: 110px 0 150px; }
-.aloud { background: var(--tint); scroll-margin: 90px 0 120px; }
+.line .new { color: var(--red); background: var(--penbox) center / 100% 88% no-repeat; scroll-margin-top: 90px; }
+.aloud { background: var(--tint); scroll-margin-top: 90px; }
 .line button:hover, .line [aria-pressed="true"] { text-decoration: underline; text-decoration-color: var(--red); text-decoration-thickness: 3px; text-underline-offset: 0.3em; text-decoration-skip-ink: none; }
 .hint { margin: 14px 0 0; min-height: 34px; text-align: center; font-size: 21px; line-height: 1.6; }
 .hint strong { color: var(--blue); }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parse, order, carry, canRead, LANG } from '../lib/engine.mjs';
+import { parse, carry, canRead, LANG } from '../lib/engine.mjs';
 import { LANGUAGES } from '../lib/languages.mjs';
 import { MAX_TEXT, isSpeech, lesson, pageText, sentences, wordsIn } from '../lib/reading.mjs';
 import { VOICES, isVoice, voiceLabel } from '../lib/voices.mjs';
@@ -24,16 +24,13 @@ for (const lang of Object.keys(SOUND)) {
     const back = parse(LANGUAGES[lang].sample, lang).map(d => d.p ?? d.w.map(y => y.t).join('')).join('');
     assert.equal(back.normalize('NFC'), LANGUAGES[lang].sample.normalize('NFC'));
   });
-  test(`${lang}: the last step shows everything in the real script`, () => {
-    const doc = parse(LANGUAGES[lang].sample, lang), known = new Set(order(doc).flat());
-    assert.ok(doc.every(d => !d.w || d.w.every(y => canRead(y, known))));
+  test(`${lang}: a syllable is known only when all its letters are`, () => {
+    for (const y of wordsIn(parse(LANGUAGES[lang].sample, lang)).flat()) {
+      assert.ok(canRead(y, new Set(y.parts)));
+      assert.ok(!canRead(y, new Set(y.parts.slice(1).filter(p => p !== y.parts[0]))));
+    }
   });
 }
-test('letters already known are not taught again', () => {
-  const doc = parse(LANGUAGES.te.sample, 'te'), first = order(doc).slice(0, 4).flat();
-  const rest = order(doc, first).flat();
-  assert.ok(first.every(x => !rest.includes(x)));
-});
 test('Telugu can be shown in Hindi letters', () => {
   const hindi = parse('ఇంటికి రా', 'te').map(d => d.p ?? d.w.map(y => carry(y, LANG.te.s, 'deva')).join('')).join('');
   assert.equal(hindi, 'इंटिकि रा');
