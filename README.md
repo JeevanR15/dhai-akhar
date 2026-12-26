@@ -57,7 +57,7 @@ Without a key, everything works except photos, other voices, and sound for your 
 
 ```
 app/page.tsx              the screen
-app/globals.css           the look: a ruled notebook on a yellow desk
+app/globals.css           the look: a ruled notebook on an indigo desk
 app/art.tsx               the pixel name, icons and other small drawings
 app/api/page/             sends a photo to Sarvam, then checks if it has been read
 app/api/speak/route.ts    asks Sarvam to say a word or a sentence, and keeps the answer

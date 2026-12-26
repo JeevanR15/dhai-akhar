@@ -13,14 +13,14 @@ export const Camera = () => <svg {...icon}><path d="M8.5 4h7l1.6 3H22v13H2V7h4.9
 export const Tick = () => <svg {...icon}><path d="M3 12.8 5.6 10l4 4L18.6 5 21.2 7.7 9.6 19.4z" /></svg>;
 export const Smile = () => (
   <svg viewBox="0 0 40 40" aria-hidden="true">
-    <circle cx="20" cy="20" r="19" fill="#f0569a" />
+    <circle cx="20" cy="20" r="19" fill="var(--pink)" />
     <path d="M13.6 12.5v5.2M26.4 12.5v5.2M10.8 23.4c3.4 7 15 7 18.4 0" fill="none" stroke="#fff" strokeWidth="3.2" strokeLinecap="round" />
   </svg>
 );
 export const Face = ({ sad = false }) => (
   <svg className="face" viewBox="0 0 120 120" aria-hidden="true">
-    <circle cx="60" cy="60" r="56" fill="#e9b730" stroke="#14120f" strokeWidth="4" />
-    <circle cx="29" cy="70" r="8" fill="#f0569a" /><circle cx="91" cy="70" r="8" fill="#f0569a" />
+    <circle cx="60" cy="60" r="56" fill="var(--note)" stroke="#14120f" strokeWidth="4" />
+    <circle cx="29" cy="70" r="8" fill="var(--pink)" /><circle cx="91" cy="70" r="8" fill="var(--pink)" />
     <ellipse cx="44" cy="48" rx="5" ry="9" fill="#14120f" /><ellipse cx="76" cy="48" rx="5" ry="9" fill="#14120f" />
     <path d={sad ? "M44 82c9-4 22-4 32 1" : "M36 72c8 22 40 22 48 0"} fill="none" stroke="#14120f" strokeWidth="5" strokeLinecap="round" />
   </svg>
