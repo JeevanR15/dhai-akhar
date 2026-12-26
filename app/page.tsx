@@ -225,8 +225,8 @@ export default function Home() {
     <main>
       <section className="cover" aria-label="New letter">
         <div className="label" aria-live="polite">
-          {step === 0 && <p>No new letters yet. Read the page aloud first.</p>}
-          {fresh.slice(0, 3).map((y) => (
+          {quiz ? <p>Can you read it now?</p> : step === 0 && <p>No new letters yet. Read the page aloud first.</p>}
+          {!quiz && fresh.slice(0, 3).map((y) => (
             <span key={y.t}><b lang={lang}>{y.t}</b><i>{y.r}</i>{from !== "en" && <small>{seen(y)}</small>}</span>
           ))}
         </div>
@@ -282,11 +282,39 @@ export default function Home() {
           <button className="next" disabled={step === steps.length} onClick={() => go(step + 1)}>Swap next letter</button>
           <button disabled={step === 0} onClick={() => go(step - 1)}>Back</button>
           <input type="range" min={0} max={steps.length} value={step} aria-label="Letters learned" onChange={(e) => go(+e.target.value)} />
-          <p>{step === steps.length ? `Every letter is real ${name} now` : `${known.size} of ${total} letters`}</p>
+          <p>{step === steps.length ? "All letters are real" : `${known.size} of ${total} letters`}</p>
         </div>
       </section>
 
       <section className="more">
+        <div id="own">
+          <h2>Read your own page</h2>
+          <p>Take a photo of a printed {name} page, or paste some text.</p>
+          <label className="act photo" aria-disabled={photo?.state === "busy"}>
+            Photo of a page
+            <input type="file" accept="image/*" disabled={photo?.state === "busy"} onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (file) sendPhoto(file);
+            }} />
+          </label>
+          {photo?.state === "busy" && <button className="act" onClick={forgetPhoto}>Cancel</button>}
+          {photo?.state === "slow" && <button className="act" onClick={() => waitForPage(photo.id!)}>Keep waiting</button>}
+          <p className="note" aria-live="polite">
+            {photo?.text ?? "Your photo goes to Sarvam to be read. We don't keep a copy. Words you tap are sent too, so they can be spoken."}
+          </p>
+          <label htmlFor="text">Or paste {name} text here</label>
+          <textarea ref={box} id="text" lang={lang} maxLength={MAX_TEXT} value={draft} onChange={(e) => setDraft(e.target.value)} />
+          <button className="act" onClick={readOwn}>Read this page</button>
+          {own && (
+            <button className="act" onClick={() => { setOwn(""); setDraft(""); setNote(""); go(study(sample, lang).half); }}>
+              Use the sample again
+            </button>
+          )}
+          <p className="note" aria-live="polite">
+            {note || "The sample means “Mother is calling. Come home. The rice is hot. Eat.” A native speaker hasn't checked the samples yet, and spellings in English letters are approximate."}
+          </p>
+        </div>
         <div>
           <h2>Can you read it now?</h2>
           {quiz ? (
@@ -320,33 +348,6 @@ export default function Home() {
               <button className="act" onClick={startQuiz}>Check me</button>
             </>
           )}
-        </div>
-        <div id="own">
-          <h2>Read your own page</h2>
-          <p>Take a photo of a printed {name} page, or paste some text.</p>
-          <label className="act photo" aria-disabled={photo?.state === "busy"}>
-            Photo of a page
-            <input type="file" accept="image/*" disabled={photo?.state === "busy"} onChange={(e) => {
-              const file = e.target.files?.[0];
-              e.target.value = "";
-              if (file) sendPhoto(file);
-            }} />
-          </label>
-          {photo?.state === "busy" && <button className="act" onClick={forgetPhoto}>Cancel</button>}
-          {photo?.state === "slow" && <button className="act" onClick={() => waitForPage(photo.id!)}>Keep waiting</button>}
-          <p className="note" aria-live="polite">
-            {photo?.text ?? "Your photo goes to Sarvam to be read. We don't keep a copy. Words you tap are sent too, so they can be spoken."}
-          </p>
-          <textarea ref={box} lang={lang} aria-label="Your own text" maxLength={MAX_TEXT} value={draft} onChange={(e) => setDraft(e.target.value)} />
-          <button className="act" onClick={readOwn}>Read this page</button>
-          {own && (
-            <button className="act" onClick={() => { setOwn(""); setDraft(""); setNote(""); go(study(sample, lang).half); }}>
-              Use the sample again
-            </button>
-          )}
-          <p className="note" aria-live="polite">
-            {note || "The sample means “Mother is calling. Come home. The rice is hot. Eat.” A native speaker hasn't checked the samples yet, and spellings in English letters are approximate."}
-          </p>
         </div>
       </section>
     </main>
