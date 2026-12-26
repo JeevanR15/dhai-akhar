@@ -31,6 +31,7 @@ h1 { font-size: 32px; line-height: 1.1; font-weight: 800; margin: 0; }
 .pick select { background: transparent; border: 0; border-bottom: 3px solid var(--ink); font-weight: 800; padding: 0 2px; }
 .pick option { background: var(--board); color: var(--ink); }
 .line { font-size: clamp(36px, 7.4vw, 84px); line-height: 1.42; margin: 26px 0 6px; min-height: 2.84em; }
+.line.long { font-size: clamp(26px, 3.6vw, 40px); line-height: 1.6; }
 .keep { white-space: nowrap; }
 .line button {
   display: inline-block; max-width: 100%; padding: 0; border: 0; background: none;
@@ -67,6 +68,10 @@ h2 { font-size: 25px; line-height: 1.2; font-weight: 800; margin: 0 0 6px; }
 .more p { margin: 0 0 12px; max-width: 62ch; }
 textarea { width: 100%; min-height: 128px; padding: 12px; border: 2px solid var(--text); background: transparent; font-size: 20px; line-height: 1.6; resize: vertical; }
 .act { border: 2px solid var(--text); background: transparent; padding: 6px 18px; font-weight: 600; margin: 8px 8px 0 0; }
+.photo { display: inline-flex; align-items: center; min-height: 44px; cursor: pointer; position: relative; }
+.photo input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.photo:focus-within { outline: 3px solid currentColor; outline-offset: 3px; }
+.photo[aria-disabled="true"] { opacity: 0.5; }
 .ask { font-size: 92px; line-height: 1.35; font-weight: 800; }
 .options { display: flex; flex-wrap: wrap; gap: 10px; }
 .options button { border: 2px solid var(--text); background: transparent; padding: 6px 20px; font-size: 21px; min-width: 88px; }

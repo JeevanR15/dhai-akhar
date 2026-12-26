@@ -1,15 +1,17 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import { shrink } from "@/lib/shrink";
 import { BASE, LANG, canRead, carry } from "@/lib/engine.mjs";
 import { LANGUAGES } from "@/lib/languages.mjs";
-import { lesson, native, spoken, wordsIn } from "@/lib/reading.mjs";
+import { MAX_TEXT, lesson, native, spoken, wordsIn } from "@/lib/reading.mjs";
 
 type Code = keyof typeof LANGUAGES;
 type Script = keyof typeof BASE;
 type Syllable = { t: string; r: string; parts: string[] };
 type Token = { w?: Syllable[]; p?: string };
 type Lesson = { doc: Token[]; steps: string[][]; half: number };
+type Photo = { state: "busy" | "slow" | "failed" | "done"; text: string; id?: string };
 type Quiz = { list: Syllable[]; at: number; right: number; options: string[]; picked?: string };
 
 const CODES = Object.keys(LANGUAGES) as Code[];
@@ -33,9 +35,12 @@ export default function Home() {
   const [status, setStatus] = useState("");
   const [quiz, setQuiz] = useState<Quiz | null>(null);
   const [score, setScore] = useState("");
+  const [photo, setPhoto] = useState<Photo | null>(null);
   const sounds = useRef(new Map<string, Promise<string>>());
   const player = useRef<HTMLAudioElement | null>(null);
   const latest = useRef(0);
+  const reading = useRef(0);
+  const box = useRef<HTMLTextAreaElement>(null);
 
   const { name, sample } = LANGUAGES[lang];
   const { doc, steps } = useMemo(() => study(own || sample, lang), [own, sample, lang]);
@@ -64,6 +69,7 @@ export default function Home() {
     setOwn("");
     setDraft("");
     setNote("");
+    forgetPhoto();
     go(study(LANGUAGES[next].sample, next).half);
   }
 
@@ -74,9 +80,71 @@ export default function Home() {
       return;
     }
     setNote("");
+    setPhoto(null);
     setOwn(text);
     go(0);
     scrollTo(0, 0);
+  }
+
+  function forgetPhoto() {
+    reading.current++;
+    setPhoto(null);
+  }
+
+  async function sendPhoto(file: File) {
+    const turn = ++reading.current;
+    const show = (p: Photo) => turn === reading.current && setPhoto(p);
+    show({ state: "busy", text: "Getting the photo ready…" });
+    try {
+      const form = new FormData();
+      form.set("photo", await shrink(file), "page.jpg");
+      form.set("lang", lang);
+      if (turn !== reading.current) return;
+      show({ state: "busy", text: "Sending the photo…" });
+      const res = await fetch("/api/page", { method: "POST", body: form }).catch(() => {
+        throw new Error("You seem to be offline. Choose the photo again when you're back.");
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.id) throw new Error(data?.error ?? "The photo couldn't be sent. Try again.");
+      await waitForPage(data.id, turn);
+    } catch (e) {
+      show({ state: "failed", text: (e as Error).message });
+    }
+  }
+
+  // Ask every few seconds. A dropped connection is retried, because the page is already being read.
+  async function waitForPage(id: string, turn = ++reading.current) {
+    const started = Date.now();
+    while (turn === reading.current) {
+      const seconds = Math.round((Date.now() - started) / 1000);
+      if (seconds > 90) return setPhoto({ state: "slow", id, text: "This page is taking longer than usual." });
+      setPhoto({ state: "busy", text: `Reading the page… ${seconds} seconds` });
+      await new Promise((done) => setTimeout(done, 2500));
+      const res = await fetch(`/api/page/${id}?lang=${lang}`).catch(() => null);
+      const data = await res?.json().catch(() => null);
+      if (turn !== reading.current) return;
+      if (data?.state === "failed") return setPhoto({ state: "failed", text: data.error });
+      if (data?.state === "done") {
+        setDraft(data.text);
+        setNote("");
+        setPhoto({ state: "done", text: "Compare this with your page and fix any wrong words. Then put it on the board." });
+        box.current?.focus();
+        return;
+      }
+    }
+  }
+
+  // The sample words' sounds are saved with the site, so they need no Sarvam call.
+  async function saved(text: string) {
+    if (own) return null;
+    const key = `saved:${lang}`;
+    let file = sounds.current.get(key);
+    if (!file) {
+      file = fetch(`/audio/${lang}.json`).then((r) => (r.ok ? r.text() : "{}"), () => "{}");
+      sounds.current.set(key, file);
+    }
+    const audio = JSON.parse(await file)[text];
+    return audio ? `data:audio/mpeg;base64,${audio}` : null;
   }
 
   // Each word is fetched once per visit. A failed one is forgotten, so tapping again retries.
@@ -85,6 +153,8 @@ export default function Home() {
     let sound = sounds.current.get(key);
     if (!sound) {
       sound = (async () => {
+        const ready = await saved(text);
+        if (ready) return ready;
         const res = await fetch("/api/speak", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -110,7 +180,6 @@ export default function Home() {
     const audio = (player.current ??= new Audio());
     audio.pause();
     setHeard(index);
-    if (own) return say("Sound only works on the sample line for now.");
     say("Loading the sound…");
     try {
       const url = await load(native(words[index]));
@@ -142,9 +211,10 @@ export default function Home() {
   }
 
   let index = 0;
-  const line: { word?: number; tail: string }[] = [];
+  const line: { word?: number; tail: string; end?: boolean }[] = [];
   for (const d of doc) {
     if (d.w) line.push({ word: index++, tail: "" });
+    else if (d.p === "\n" && line.length) line[line.length - 1].end = true;
     else if (!d.p!.trim()) continue;
     else if (line.length) line[line.length - 1].tail += d.p;
     else line.push({ tail: d.p! });
@@ -170,8 +240,8 @@ export default function Home() {
           </p>
         </header>
 
-        <p className="line">
-          {line.map(({ word, tail }, i) => (
+        <p className={words.length > 25 ? "line long" : "line"}>
+          {line.map(({ word, tail, end }, i) => (
             <span key={i}>
               <span className="keep">
                 {word !== undefined && (
@@ -185,6 +255,7 @@ export default function Home() {
                 )}
                 {tail}
               </span>{" "}
+              {end && <br />}
             </span>
           ))}
         </p>
@@ -253,8 +324,21 @@ export default function Home() {
         </div>
         <div>
           <h2>Use your own text</h2>
-          <p>Paste a line of {name} in its real script. It stays in your browser.</p>
-          <textarea aria-label="Your own text" maxLength={600} value={draft} onChange={(e) => setDraft(e.target.value)} />
+          <p>Take a photo of a printed {name} page, or paste some text.</p>
+          <label className="act photo" aria-disabled={photo?.state === "busy"}>
+            Photo of a page
+            <input type="file" accept="image/*" disabled={photo?.state === "busy"} onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (file) sendPhoto(file);
+            }} />
+          </label>
+          {photo?.state === "busy" && <button className="act" onClick={forgetPhoto}>Cancel</button>}
+          {photo?.state === "slow" && <button className="act" onClick={() => waitForPage(photo.id!)}>Keep waiting</button>}
+          <p className="note" aria-live="polite">
+            {photo?.text ?? "Your photo goes to Sarvam to be read. We don't keep a copy. Words you tap are sent too, so they can be spoken."}
+          </p>
+          <textarea ref={box} lang={lang} aria-label="Your own text" maxLength={MAX_TEXT} value={draft} onChange={(e) => setDraft(e.target.value)} />
           <button className="act" onClick={putOnBoard}>Put it on the board</button>
           {own && (
             <button className="act" onClick={() => { setOwn(""); setDraft(""); setNote(""); go(study(sample, lang).half); }}>

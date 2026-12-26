@@ -2,19 +2,27 @@ import { createHash } from "node:crypto";
 import { unstable_cache } from "next/cache";
 import { SarvamAIClient, type SarvamAI } from "sarvamai";
 import { LANGUAGES } from "@/lib/languages.mjs";
+import { allow, fail, paused } from "@/lib/limits";
 import { lesson, native, wordsIn } from "@/lib/reading.mjs";
 
 export const maxDuration = 30;
 
 type Code = keyof typeof LANGUAGES;
 
-// The live link is public, so for now it only says words from our own sample lines.
-const allowed = new Map(
+// Sample words are always allowed. Any other word counts towards the daily limit.
+const samples = new Map(
   (Object.keys(LANGUAGES) as Code[]).map((lang) => [
     lang as string,
     new Set<string>(wordsIn(lesson(LANGUAGES[lang].sample, lang).doc).map(native)),
   ]),
 );
+
+// One word, in the language's own script. Nothing longer, because the live link is public.
+function isWord(text: string, lang: string) {
+  if (text.length > 40) return false;
+  const { doc } = lesson(text, lang), words = wordsIn(doc);
+  return doc.length === 1 && words.length === 1 && native(words[0]) === text;
+}
 
 // Kept by language, model, voice and text, so the same word is not paid for twice.
 const speak = unstable_cache(
@@ -39,16 +47,15 @@ const speak = unstable_cache(
   { revalidate: false },
 );
 
-const fail = (status: number, error: string) => Response.json({ error }, { status });
-
 export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
   const lang = body?.lang, text = body?.text;
-  if (typeof lang !== "string" || typeof text !== "string" || !allowed.get(lang)?.has(text)) {
-    return fail(400, "This word can't be played yet.");
+  if (typeof lang !== "string" || typeof text !== "string" || !Object.hasOwn(LANGUAGES, lang) || !isWord(text, lang)) {
+    return fail(400, "This word can't be played.");
   }
-  if (!process.env.SARVAM_API_KEY || process.env.SARVAM_PAUSED === "1") {
-    return fail(503, "Sound is switched off right now. You can still swap letters.");
+  if (paused()) return fail(503, "Sound is switched off right now. You can still swap letters.");
+  if (!samples.get(lang)!.has(text) && !allow("word", request)) {
+    return fail(429, "Today's limit for new words is used up. The sample line still plays.");
   }
   const { sarvam, model, voice } = LANGUAGES[lang as Code];
   try {
