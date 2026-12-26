@@ -300,7 +300,7 @@ export default function Home() {
 
         <header>
           <h1><Dhai /><span className="sr" lang="hi">ढाई</span> AKHAR</h1>
-          <p className="mono">Read the language you already speak</p>
+          <p className="tag">Read the language you already speak</p>
           <div className="note speak">
             <label htmlFor="lang">I speak</label>
             <select id="lang" value={lang} onChange={(e) => speakLanguage(e.target.value as Code)}>
@@ -379,7 +379,7 @@ export default function Home() {
           <button className="next" disabled={step === total} onClick={() => go(step + 1, true)}><span><Next /></span>Swap next letter</button>
           <button className="back" disabled={step === 0} onClick={() => go(step - 1, true)}>Back</button>
           <input type="range" min={0} max={total} value={step} aria-label="Real letters, from left to right" onChange={(e) => go(+e.target.value)} />
-          <p className="mono">{step === total ? "All letters are real" : `${step} of ${total} letters`}</p>
+          <p className="tag">{step === total ? "All letters are real" : `${step} of ${total} letters`}</p>
         </div>
       </section>
 

@@ -19,7 +19,7 @@ export const Smile = () => (
 );
 export const Face = ({ sad = false }) => (
   <svg className="face" viewBox="0 0 120 120" aria-hidden="true">
-    <circle cx="60" cy="60" r="56" fill="#f2c641" stroke="#14120f" strokeWidth="4" />
+    <circle cx="60" cy="60" r="56" fill="#e9b730" stroke="#14120f" strokeWidth="4" />
     <circle cx="29" cy="70" r="8" fill="#f0569a" /><circle cx="91" cy="70" r="8" fill="#f0569a" />
     <ellipse cx="44" cy="48" rx="5" ry="9" fill="#14120f" /><ellipse cx="76" cy="48" rx="5" ry="9" fill="#14120f" />
     <path d={sad ? "M44 82c9-4 22-4 32 1" : "M36 72c8 22 40 22 48 0"} fill="none" stroke="#14120f" strokeWidth="5" strokeLinecap="round" />
