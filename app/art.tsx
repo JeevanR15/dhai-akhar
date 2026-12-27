@@ -7,6 +7,7 @@ export const Dhai = () => (
 );
 export const Play = () => <svg {...icon}><path d="M6 3.5v17L20.5 12z" /></svg>;
 export const Stop = () => <svg {...icon}><path d="M5 5h14v14H5z" /></svg>;
+export const Mic = () => <svg {...icon}><path d="M12 2.5a3.7 3.7 0 0 0-3.7 3.7v5.4a3.7 3.7 0 0 0 7.4 0V6.2A3.7 3.7 0 0 0 12 2.5zM4.8 10.5h2.4a4.8 4.8 0 0 0 9.6 0h2.4a7.2 7.2 0 0 1-6 7.1v3.9h-2.4v-3.9a7.2 7.2 0 0 1-6-7.1z" /></svg>;
 export const Next = () => <svg {...icon}><path d="M12.5 4 20.5 12l-8 8-2.4-2.4 3.9-3.9H3.5v-3.4H14l-3.9-3.9z" /></svg>;
 export const Book = () => <svg {...icon}><path d="M3 4h7.2L12 5.6 13.8 4H21v15h-7L12 20.6 10 19H3zm8 3.2L9.4 6H5v11h5.6l.4.3zm2 0v10.1l.4-.3H19V6h-4.4z" fillRule="evenodd" /></svg>;
 export const Camera = () => <svg {...icon}><path d="M8.5 4h7l1.6 3H22v13H2V7h4.9zM12 9a4.3 4.3 0 1 0 0 8.6A4.3 4.3 0 0 0 12 9z" fillRule="evenodd" /></svg>;

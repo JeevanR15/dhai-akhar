@@ -1,12 +1,15 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { shrink } from "@/lib/shrink";
-import { BASE, LANG, carry } from "@/lib/engine.mjs";
+import { record, type Recording } from "@/lib/record";
+import { BASE, LANG, canRead, carry } from "@/lib/engine.mjs";
 import { LANGUAGES } from "@/lib/languages.mjs";
+import { heardWords, readingParts } from "@/lib/listen.mjs";
+import { knownLetters, learn } from "@/lib/memory.mjs";
 import { MAX_TEXT, lesson, native, sentences, spoken, wordsIn } from "@/lib/reading.mjs";
 import { VOICES, voiceLabel } from "@/lib/voices.mjs";
-import { Arrow, Book, Camera, Dhai, Face, Next, Play, Smile, Stop, Tick } from "./art";
+import { Arrow, Book, Camera, Dhai, Face, Mic, Next, Play, Smile, Stop, Tick } from "./art";
 
 type Code = keyof typeof LANGUAGES;
 type Script = keyof typeof BASE;
@@ -15,7 +18,10 @@ type Token = { w?: Syllable[]; p?: string };
 type Lesson = { doc: Token[]; total: number; half: number };
 type Sentence = { from: number; to: number; text: string };
 type Photo = { state: "busy" | "slow" | "failed" | "done"; text: string; id?: string };
-type Quiz = { list: Syllable[]; at: number; right: number; options: string[]; picked?: string };
+type Quiz = { words: boolean; list: Syllable[]; at: number; right: number; options: string[]; picked?: string };
+type Reading = { state: "asking" | "recording" | "checking" | "done" | "failed"; text: string };
+type Memory = Partial<Record<Code, Record<string, number>>>;
+type Saved = { lang: Code; from: Script | "en"; own: string; at: number; voices: Partial<Record<Code, string>>; memory: Memory };
 
 const CODES = Object.keys(LANGUAGES) as Code[];
 const SCRIPTS: Record<Script, string> = {
@@ -25,9 +31,13 @@ const SCRIPTS: Record<Script, string> = {
 const scriptOf = (lang: Code) => LANG[lang].s as Script;
 // An empty sound. Playing it inside the first tap lets phones play the real sounds that load later.
 const SILENCE = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+const SAVED = "dhai-akhar"; // the name of our note in the browser's own storage
+const SECONDS = 25;
 const study = (text: string, lang: Code) => lesson(text, lang) as Lesson;
 const shuffle = <T,>(list: T[]) =>
   list.map((x) => [Math.random(), x] as const).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+
+const queueOf = (all: Syllable[], known: Set<string>) => all.flatMap((y, i) => (canRead(y, known) ? [] : [i]));
 
 export default function Home() {
   const [lang, setLang] = useState<Code>("te");
@@ -43,6 +53,14 @@ export default function Home() {
   const [quiz, setQuiz] = useState<Quiz | null>(null);
   const [score, setScore] = useState("");
   const [photo, setPhoto] = useState<Photo | null>(null);
+  const [spoke, setSpoke] = useState<Reading | null>(null);
+  const [marks, setMarks] = useState<Record<number, boolean>>({});
+  const [partAt, setPartAt] = useState(0);
+  const [memory, setMemory] = useState<Memory>({});
+  const [start, setStart] = useState<Set<string>>(() => new Set()); // letters already known when this page was opened
+  const [loaded, setLoaded] = useState(false);
+  const mic = useRef<Recording | null>(null);
+  const wordLists = useRef(new Map<string, Promise<Syllable[][]>>());
   const sounds = useRef(new Map<string, Promise<string>>());
   const player = useRef<HTMLAudioElement | null>(null);
   const latest = useRef(0);
@@ -51,15 +69,69 @@ export default function Home() {
 
   const { name, sample } = LANGUAGES[lang];
   const voice = voices[lang] ?? LANGUAGES[lang].voice;
-  const { doc, total } = useMemo(() => study(own || sample, lang), [own, sample, lang]);
+  const { doc } = useMemo(() => study(own || sample, lang), [own, sample, lang]);
   const words = wordsIn(doc) as Syllable[][];
   const all = words.flat();
-  const real = all.slice(0, step); // letters turn real from left to right
-  const newest = all[step - 1];
+  // Letters the person knows are real from the start. The rest turn real one at a time, from left to right.
+  const queue = queueOf(all, start);
+  const waiting = new Set(queue.slice(step));
+  const real = all.filter((_, i) => !waiting.has(i));
+  const newest: Syllable | undefined = all[queue[step - 1]];
+  const parts = useMemo(() => readingParts(doc), [doc]) as { from: number; to: number }[];
+  const part = parts[Math.min(partAt, parts.length - 1)];
+  const known = knownLetters(memory[lang]) as Set<string>;
   const seen = (y: Syllable): string => (from === "en" ? y.r : carry(y, scriptOf(lang), from));
+
+  // Carry on from the last visit. The note stays in this browser and is never sent anywhere.
+  useEffect(() => {
+    try {
+      const last: Saved | null = JSON.parse(localStorage.getItem(SAVED) ?? "null");
+      if (last && Object.hasOwn(LANGUAGES, last.lang)) {
+        setLang(last.lang);
+        setFrom(last.from);
+        setOwn(last.own);
+        setDraft(last.own);
+        setVoices(last.voices);
+        setMemory(last.memory);
+        open(last.own || LANGUAGES[last.lang].sample, last.lang, last.at, last.memory);
+      }
+    } catch {} // blocked or damaged: start fresh
+    setLoaded(true);
+  }, []);
+  const at = step ? queue[step - 1] + 1 : 0;
+  useEffect(() => {
+    if (!loaded) return;
+    try {
+      localStorage.setItem(SAVED, JSON.stringify({ lang, from, own, at, voices, memory } satisfies Saved));
+    } catch {}
+  }, [loaded, lang, from, own, at, voices, memory]);
+
+  // Show a page with its first `at` letters real, plus every letter this person knows.
+  function open(text: string, language: Code, at: number, mind = memory) {
+    const letters = knownLetters(mind[language]) as Set<string>;
+    const page = (wordsIn(study(text, language).doc) as Syllable[][]).flat();
+    setStart(letters);
+    setMarks({});
+    setPartAt(0);
+    go(queueOf(page, letters).filter((i) => i < at).length);
+  }
+
+  function remember(letters: string[], right: boolean) {
+    setMemory((m) => ({ ...m, [lang]: learn(m[lang] ?? {}, letters, right) }));
+  }
+
+  function startAgain() {
+    if (!confirm(`Forget the ${known.size} ${name} letters you know?`)) return;
+    const next = { ...memory, [lang]: {} };
+    hush();
+    setMemory(next);
+    open(own || sample, lang, 0, next);
+  }
 
   function hush() {
     latest.current++;
+    mic.current?.cancel();
+    setSpoke(null);
     player.current?.pause();
     setHeard(null);
     setAloud(null);
@@ -71,6 +143,7 @@ export default function Home() {
     setQuiz(null);
     setScore("");
     setStep(to);
+    setSpoke((s) => (s?.state === "done" || s?.state === "failed" ? null : s)); // the result has been read
     if (follow) requestAnimationFrame(() => document.querySelector(".line .new")?.scrollIntoView({ block: "nearest" }));
   }
 
@@ -82,7 +155,7 @@ export default function Home() {
     setDraft("");
     setNote("");
     forgetPhoto();
-    go(study(LANGUAGES[next].sample, next).half);
+    open(LANGUAGES[next].sample, next, study(LANGUAGES[next].sample, next).half);
   }
 
   function readOwn() {
@@ -95,7 +168,7 @@ export default function Home() {
     setPhoto(null);
     hush();
     setOwn(text);
-    go(0);
+    open(text, lang, 0);
     scrollTo(0, 0);
   }
 
@@ -187,7 +260,10 @@ export default function Home() {
     return sound;
   }
 
-  function start() {
+  // Get the player ready inside the tap. A recording can't go on while we make a sound.
+  function begin() {
+    mic.current?.cancel();
+    setSpoke((s) => (s?.state === "done" || s?.state === "failed" ? s : null));
     if (!player.current) {
       player.current = new Audio(SILENCE);
       player.current.play().catch(() => {});
@@ -198,7 +274,7 @@ export default function Home() {
   async function hear(index: number) {
     const turn = ++latest.current;
     const say = (text: string) => turn === latest.current && setStatus(text);
-    const audio = start();
+    const audio = begin();
     setAloud(null);
     setHeard(index);
     say("Loading the sound…");
@@ -212,11 +288,26 @@ export default function Home() {
     await audio.play().then(() => say(""), () => say("Tap the word once more to hear it."));
   }
 
+  // Say something that is not on the page, such as a word from the check.
+  async function say(text: string) {
+    const turn = ++latest.current;
+    const audio = begin();
+    setHeard(null);
+    setAloud(null);
+    setStatus("");
+    try {
+      audio.src = await load(text);
+      if (turn === latest.current) await audio.play();
+    } catch (e) {
+      if (turn === latest.current) setStatus((e as Error).message);
+    }
+  }
+
   // Read the whole page aloud, one sentence after another. The next one loads while this one plays.
   async function playAll() {
     if (aloud) return hush();
     const turn = ++latest.current;
-    const audio = start();
+    const audio = begin();
     const parts = sentences(doc) as Sentence[];
     setHeard(null);
     setStatus("Loading the sound…");
@@ -249,23 +340,109 @@ export default function Home() {
     if (turn === latest.current) hush();
   }
 
+  const busy = spoke?.state === "asking" || spoke?.state === "recording" || spoke?.state === "checking";
+  const again = spoke?.state === "done" && words.slice(part.from, part.to).some((_, i) => !marks[part.from + i]);
+  const more = partAt + 1 < parts.length;
+
+  // The person reads one part of the page, and we mark the words the speech model heard.
+  async function readAloud(which = partAt) {
+    if (mic.current) return mic.current.stop();
+    if (busy) return;
+    hush();
+    const turn = latest.current, { from: first, to: last } = parts[which];
+    const show = (state: Reading["state"], text: string) => turn === latest.current && setSpoke({ state, text });
+    setPartAt(which);
+    setMarks((m) => Object.fromEntries(Object.entries(m).filter(([i]) => which && (+i < first || +i >= last))));
+    show("asking", "Allow the microphone if your browser asks. Your voice goes to Sarvam to be checked. We don't keep it.");
+    requestAnimationFrame(() => document.querySelector(".aloud")?.scrollIntoView({ block: "nearest" }));
+    try {
+      const recording = await record(SECONDS, (left) => show("recording", `${left}`));
+      if (turn !== latest.current) return recording.cancel();
+      mic.current = recording;
+      const sound = await recording.sound;
+      mic.current = null;
+      if (!sound || turn !== latest.current) return;
+      if (sound.silent) throw new Error("We couldn't hear anything. Hold the phone closer and try again.");
+      show("checking", "Checking your reading…");
+      const form = new FormData();
+      form.set("sound", new File([sound.file], "reading", { type: sound.file.type }));
+      form.set("lang", lang);
+      const res = await fetch("/api/listen", { method: "POST", body: form }).catch(() => {
+        throw new Error("You seem to be offline. Try again when you're back.");
+      });
+      const data = await res.json().catch(() => null);
+      if (turn !== latest.current) return;
+      if (!res.ok || !data) throw new Error(data?.error ?? "Your reading couldn't be checked. Try again.");
+      if (!data.heard.trim()) throw new Error("We couldn't make out any words. Find a quieter place and try again.");
+      const ok = heardWords(words.slice(first, last), data.heard, lang) as boolean[];
+      setMarks((m) => ({ ...m, ...Object.fromEntries(ok.map((x, i) => [first + i, x])) }));
+      // Letters that were real, in words that were read, are letters this person knows.
+      let count = words.slice(0, first).flat().length;
+      const learned = words.slice(first, last).flatMap((w, i) => w.flatMap((y) => (!waiting.has(count++) && ok[i] ? y.parts : [])));
+      if (learned.length) remember(learned, true);
+      const right = ok.filter(Boolean).length;
+      show("done", right === ok.length ? `You read all ${right} words.`
+        : `You read ${right} of ${ok.length} words. Tap one underlined in red to hear it, then try again.`);
+    } catch (e) {
+      mic.current = null;
+      show("failed", (e as Error).message);
+    }
+  }
+
   const choices = [...new Map(real.map((y) => [y.r, y])).values()];
-  const question = (list: Syllable[], at: number, right: number): Quiz => {
+  const ask = (words: boolean, list: Syllable[], at: number, right: number, sounds: string[]): Quiz => {
     const answer = list[at].r;
-    const others = shuffle(choices.map((y) => y.r).filter((r) => r !== answer)).slice(0, 3);
-    return { list, at, right, options: shuffle([answer, ...others]) };
+    // For words, the other answers are the ones that sound closest.
+    const unlike = (r: string) => Math.abs(r.length - answer.length) * 2 + [...r].filter((c, i) => c !== answer[i]).length;
+    const others = [...new Set(sounds)].filter((r) => r !== answer).sort((x, y) => (words ? unlike(x) - unlike(y) : 0));
+    return { words, list, at, right, options: shuffle([answer, ...shuffle(words ? others.slice(0, 6) : others).slice(0, 3)]) };
   };
+  const pool = useRef<string[]>([]); // the sounds that wrong answers are picked from
 
   function startQuiz() {
+    hush();
     if (choices.length < 4) return setScore("Swap in a few more letters first. The check needs at least four.");
     setScore("");
-    setQuiz(question(shuffle(choices).slice(0, 5), 0, 0));
+    pool.current = choices.map((y) => y.r);
+    setQuiz(ask(false, shuffle(choices).slice(0, 5), 0, 0, pool.current));
+  }
+
+  // Common words that are not on this page, made only of letters the person has met.
+  async function startWords() {
+    hush();
+    setScore("Finding words…");
+    let list = wordLists.current.get(lang);
+    if (!list) {
+      list = fetch(`/words/${lang}.json`).then((r) => r.json()).then((all: string[]) => all.flatMap((w) => wordsIn(study(w, lang).doc) as Syllable[][]));
+      wordLists.current.set(lang, list);
+    }
+    try {
+      const all = (await list).map((w) => ({ t: native(w), r: spoken(w), parts: w.flatMap((y) => y.parts) }));
+      const met = new Set([...known, ...real.flatMap((y) => y.parts)]), here = new Set(words.map(native));
+      const ready = all.filter((w) => canRead(w, met) && !here.has(w.t));
+      if (ready.length < 3) return setScore("There aren't enough letters for new words yet. Swap in more of the page first.");
+      setScore("");
+      pool.current = all.map((w) => w.r);
+      setQuiz(ask(true, shuffle(ready).slice(0, 5), 0, 0, pool.current));
+    } catch {
+      wordLists.current.delete(lang);
+      setScore("The words didn't load. Check your connection and try again.");
+    }
+  }
+
+  function pick(q: Quiz, picked: string) {
+    const { r, parts } = q.list[q.at], right = picked === r;
+    setQuiz({ ...q, picked, right: q.right + +right });
+    // One wrong word doesn't say which letter was hard, so only single letters count as a miss.
+    if (right || !q.words) remember(parts, right);
   }
 
   function nextQuestion(q: Quiz) {
-    if (q.at + 1 < q.list.length) return setQuiz(question(q.list, q.at + 1, q.right));
+    if (q.at + 1 < q.list.length) return setQuiz(ask(q.words, q.list, q.at + 1, q.right, pool.current));
     setQuiz(null);
-    setScore(`${q.right} of ${q.list.length} right.${q.right < q.list.length ? " Go back over the page and try again." : ""}`);
+    setScore(q.words
+      ? `You read ${q.right} of ${q.list.length} words that weren't on the page.`
+      : `${q.right} of ${q.list.length} right.${q.right < q.list.length ? " Go back over the page and try again." : ""}`);
   }
 
   let index = 0, count = 0;
@@ -280,6 +457,8 @@ export default function Home() {
     else line.push({ first: 0, tail: d.p! });
   }
   const long = words.length > 25;
+  const marked = aloud ?? (busy && parts.length > 1 ? part : null); // the words being played or read right now
+  const inside = (word: number) => !!marked && word >= marked.from && word < marked.to;
   const others = (Object.keys(VOICES) as (keyof typeof VOICES)[]).filter((l) => l !== lang);
   const group = (label: string, ids: string[]) => ids.length > 0 && (
     <optgroup key={label} label={label}>
@@ -321,10 +500,22 @@ export default function Home() {
         </header>
 
         <div className="desk">
-          <div className={aloud ? "listen on" : "listen"}>
+          <div className={aloud || spoke ? "listen on" : "listen"}>
+            <div className="buttons">
             <button className="play" onClick={playAll}>
               <span>{aloud ? <Stop /> : <Play />}</span>{aloud ? "Stop" : "Play all"}
             </button>
+            <button className={spoke?.state === "recording" ? "play live" : "play"} disabled={spoke?.state === "asking" || spoke?.state === "checking"}
+              onClick={() => readAloud(spoke?.state === "done" && !again ? (more ? partAt + 1 : 0) : partAt)}>
+              <span>{spoke?.state === "recording" ? <Stop /> : <Mic />}</span>
+              {spoke?.state === "recording" ? "Done" : spoke?.state === "checking" ? "Checking" : again ? "Try again" : spoke?.state === "done" && more ? "Next part" : "Read aloud"}
+            </button>
+            </div>
+            <div className="said" aria-live="polite">
+              {spoke?.state === "recording" ? <p>Read {parts.length > 1 ? "the marked part" : "the page"} out loud, then press Done. {spoke.text} seconds left.</p>
+                : <p>{spoke?.text ?? "Your voice goes to Sarvam to be checked. We don't keep it."}</p>}
+              {again && more && <button className="plain" onClick={() => readAloud(partAt + 1)}>Skip to the next part</button>}
+            </div>
             <div className="voice">
               <label htmlFor="voice">Voice</label>
               <select id="voice" value={voice} onChange={(e) => { hush(); setVoices({ ...voices, [lang]: e.target.value }); }}>
@@ -342,12 +533,13 @@ export default function Home() {
             <p className={long ? "line long" : "line"}>
               {line.map(({ word, first, tail, end }, i) => (
                 <span key={i}>
-                  <span className={word !== undefined && aloud && word >= aloud.from && word < aloud.to ? "keep aloud" : "keep"}>
+                  <span className={word !== undefined && inside(word) ? "keep aloud" : "keep"}>
                     {word !== undefined && (
-                      <button aria-pressed={heard === word} aria-label={`Hear ${spoken(words[word])}`} onClick={() => hear(word)}>
+                      <button aria-pressed={heard === word} className={marks[word] === undefined ? "" : marks[word] ? "got" : "again"}
+                        aria-label={`Hear ${spoken(words[word])}${marks[word] === undefined ? "" : marks[word] ? ", read" : ", try again"}`} onClick={() => hear(word)}>
                         {words[word].map((y, k) =>
-                          first + k < step
-                            ? <b key={k} lang={lang} className={first + k === step - 1 ? "new" : ""}>{y.t}</b>
+                          !waiting.has(first + k)
+                            ? <b key={k} lang={lang} className={first + k === queue[step - 1] ? "new" : ""}>{y.t}</b>
                             : <i key={k} className={from === "en" ? "" : "script"}>{seen(y)}</i>,
                         )}
                       </button>
@@ -366,7 +558,7 @@ export default function Home() {
           </div>
 
           <div className="snap" aria-live="polite">
-            {quiz ? <p>Can you read it now?</p> : !newest ? <p>No real letters yet. Read the page aloud first.</p> : (
+            {quiz ? <p>Can you read it now?</p> : !newest ? <p>{real.length ? "The black letters are ones you know. Swap in the next one." : "No real letters yet. Read the page aloud first."}</p> : (
               <><b lang={lang}>{newest.t}</b><i>{newest.r}</i>{from !== "en" && <small>{seen(newest)}</small>}</>
             )}
           </div>
@@ -374,12 +566,12 @@ export default function Home() {
 
         <div className="bar">
           <span className="mini" aria-hidden="true">
-            {newest && !quiz ? <><b lang={lang}>{newest.t}</b><i>{newest.r}</i></> : "No letter yet"}
+            {newest && !quiz ? <><b lang={lang}>{newest.t}</b><i>{newest.r}</i></> : "No new letter"}
           </span>
-          <button className="next" disabled={step === total} onClick={() => go(step + 1, true)}><span><Next /></span>Swap next letter</button>
+          <button className="next" disabled={step === queue.length} onClick={() => go(step + 1, true)}><span><Next /></span>Swap next letter</button>
           <button className="back" disabled={step === 0} onClick={() => go(step - 1, true)}>Back</button>
-          <input type="range" min={0} max={total} value={step} aria-label="Real letters, from left to right" onChange={(e) => go(+e.target.value)} />
-          <p className="tag">{step === total ? "All letters are real" : `${step} of ${total} letters`}</p>
+          <input type="range" min={0} max={queue.length} value={step} aria-label="Real letters, from left to right" onChange={(e) => go(+e.target.value)} />
+          <p className="tag">{!waiting.size ? "All letters are real" : `${real.length} of ${all.length} letters`}</p>
         </div>
       </section>
 
@@ -405,7 +597,7 @@ export default function Home() {
         <textarea ref={box} id="text" lang={lang} maxLength={MAX_TEXT} value={draft} onChange={(e) => setDraft(e.target.value)} />
         <button className="act" onClick={readOwn}>Read this page</button>
         {own && (
-          <button className="plain" onClick={() => { hush(); setOwn(""); setDraft(""); setNote(""); go(study(sample, lang).half); }}>
+          <button className="plain" onClick={() => { hush(); setOwn(""); setDraft(""); setNote(""); open(sample, lang, study(sample, lang).half); }}>
             Use the sample again
           </button>
         )}
@@ -419,14 +611,14 @@ export default function Home() {
         {quiz ? (
           <>
             <p>{quiz.at + 1} of {quiz.list.length}. How does this sound?</p>
-            <div className="ask" lang={lang}>{quiz.list[quiz.at].t}</div>
+            <div className={quiz.words ? "ask word" : "ask"} lang={lang}>{quiz.list[quiz.at].t}</div>
             <div className="options">
               {quiz.options.map((r) => {
                 const answer = quiz.list[quiz.at].r;
                 const mark = !quiz.picked ? "" : r === answer ? "ok" : r === quiz.picked ? "no" : "";
                 return (
                   <button key={r} className={mark} disabled={!!quiz.picked}
-                    onClick={() => setQuiz({ ...quiz, picked: r, right: quiz.right + (r === answer ? 1 : 0) })}>
+                    onClick={() => pick(quiz, r)}>
                     {r}
                   </button>
                 );
@@ -437,16 +629,28 @@ export default function Home() {
               {quiz.picked && (quiz.picked === quiz.list[quiz.at].r ? "Yes." : `This one is “${quiz.list[quiz.at].r}”.`)}
             </p>
             {quiz.picked && (
-              <button className="act" onClick={() => nextQuestion(quiz)}>
-                {quiz.at + 1 < quiz.list.length ? "Next one" : "See my score"}
-              </button>
+              <div>
+                <button className="act" onClick={() => nextQuestion(quiz)}>
+                  {quiz.at + 1 < quiz.list.length ? "Next one" : "See my score"}
+                </button>
+                {quiz.words && <button className="plain" onClick={() => say(quiz.list[quiz.at].t)}>Hear it</button>}
+              </div>
             )}
           </>
         ) : (
           <>
             <Face />
-            <p aria-live="polite">{score || "You'll see up to five letters from the page, one at a time. Pick how each one sounds."}</p>
-            <button className="act" onClick={startQuiz}><Tick />Check me</button>
+            <p aria-live="polite">{score || "Check letters from this page, or read words that aren't on it."}</p>
+            <div>
+              <button className="act" onClick={startQuiz}><Tick />Check letters</button>
+              <button className="act" onClick={startWords}><Book />Try new words</button>
+            </div>
+            {known.size > 0 && (
+              <p className="small">
+                You know {known.size} {name} letters and signs. New pages start with them. This is saved only in this browser.{" "}
+                <button className="link" onClick={startAgain}>Start again</button>
+              </p>
+            )}
           </>
         )}
       </section>

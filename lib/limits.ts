@@ -3,6 +3,7 @@
 const LIMITS = {
   speech: { visitor: 3000, everyone: 15000 }, // characters, about ₹2 for 1,000
   photo: { visitor: 8, everyone: 40 },
+  listen: { visitor: 30, everyone: 150 }, // recordings, about ₹0.20 each
 };
 let day = "";
 const used = new Map<string, number>();
