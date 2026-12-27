@@ -16,7 +16,7 @@ Many people in India speak their mother tongue but can't read it. They know ever
 
 It is for people who speak the language, not for people learning it from zero.
 
-<img src="docs/screen.png" alt="The app: a Telugu line on ruled notebook paper. The first half is printed in Telugu letters, the rest is handwritten in English letters, and the newest letter is on a taped snapshot" width="100%">
+<img src="docs/screen.png" alt="The app: a Telugu line on ruled cream paper. The first half is printed in bold navy Telugu letters, the rest is handwritten in burgundy English letters, and the newest letter is on a taped snapshot" width="100%">
 
 ## What works today
 
@@ -24,7 +24,7 @@ It is for people who speak the language, not for people learning it from zero.
 - **Swap letters** one at a time from left to right, or drag the slider
 - **Photo of a page:** take a picture of a printed page and read it the same way
 - **Play all** reads the whole page aloud and marks the sentence you are hearing. Or **tap any word** to hear only that one
-- **Read aloud:** read the page yourself, and the words we heard are underlined in blue. The rest are underlined in red, to try again
+- **Read aloud:** read the page yourself, and the words we heard get a straight line. The rest get a wavy one, to try again
 - **It remembers your letters** in your browser, so new pages start with the ones you know
 - **New words:** check yourself on common words that were not on the page
 - **115 voices** to choose from: every Bulbul v4 Flash voice that Sarvam lists for narration and conversation

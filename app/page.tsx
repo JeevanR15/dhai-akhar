@@ -382,7 +382,7 @@ export default function Home() {
       if (learned.length) remember(learned, true);
       const right = ok.filter(Boolean).length;
       show("done", right === ok.length ? `You read all ${right} words.`
-        : `You read ${right} of ${ok.length} words. Tap one underlined in red to hear it, then try again.`);
+        : `You read ${right} of ${ok.length} words. Tap one with a wavy line to hear it, then try again.`);
     } catch (e) {
       mic.current = null;
       show("failed", (e as Error).message);
@@ -553,12 +553,12 @@ export default function Home() {
             <p className="hint" aria-live="polite">
               {heard !== null ? (
                 <><strong>{spoken(words[heard])}</strong> <b lang={lang}>{native(words[heard])}</b> {status}</>
-              ) : status || <><i>Blue</i> is how it sounds. Black is the real letter. Tap any word to hear it.</>}
+              ) : status || <><i>Thin red</i> is how it sounds. <b>Bold blue</b> is the real letter. Tap any word to hear it.</>}
             </p>
           </div>
 
           <div className="snap" aria-live="polite">
-            {quiz ? <p>Can you read it now?</p> : !newest ? <p>{real.length ? "The black letters are ones you know. Swap in the next one." : "No real letters yet. Read the page aloud first."}</p> : (
+            {quiz ? <p>Can you read it now?</p> : !newest ? <p>{real.length ? "The bold letters are ones you know. Swap in the next one." : "No real letters yet. Read the page aloud first."}</p> : (
               <><b lang={lang}>{newest.t}</b><i>{newest.r}</i>{from !== "en" && <small>{seen(newest)}</small>}</>
             )}
           </div>
@@ -640,7 +640,7 @@ export default function Home() {
         ) : (
           <>
             <Face />
-            <p aria-live="polite">{score || "Check letters from this page, or read words that aren't on it."}</p>
+            <p aria-live="polite">{score || "Check the letters on this page, or try some new words."}</p>
             <div>
               <button className="act" onClick={startQuiz}><Tick />Check letters</button>
               <button className="act" onClick={startWords}><Book />Try new words</button>
