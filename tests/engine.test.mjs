@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parse, carry, canRead, LANG } from '../lib/engine.mjs';
 import { LANGUAGES } from '../lib/languages.mjs';
-import { MAX_TEXT, isSpeech, lesson, pageText, sentences, wordsIn } from '../lib/reading.mjs';
+import { MAX_TEXT, isPassage, isSpeech, isWord, lesson, pageText, passage, sentences, wordsIn } from '../lib/reading.mjs';
 import { VOICES, isVoice, voiceLabel } from '../lib/voices.mjs';
 
 const say = (text, lang) => parse(text, lang).map(d => d.p ?? d.w.map(y => y.r).join('')).join('');
@@ -34,10 +34,6 @@ for (const lang of Object.keys(SOUND)) {
 test('Telugu can be shown in Hindi letters', () => {
   const hindi = parse('ఇంటికి రా', 'te').map(d => d.p ?? d.w.map(y => carry(y, LANG.te.s, 'deva')).join('')).join('');
   assert.equal(hindi, 'इंटिकि रा');
-});
-for (const lang of Object.keys(LANG)) test(`${lang}: the sample opens partly swapped`, () => {
-  const { total, half } = lesson(LANGUAGES[lang].sample, lang);
-  assert.ok(half > 0 && half < total);
 });
 test('every engine language has a sample, a voice and a Sarvam code', () => {
   assert.deepEqual(Object.keys(LANGUAGES).sort(), Object.keys(LANG).sort());
@@ -85,4 +81,14 @@ test('every voice is listed once, and each language starts with one of its own',
   assert.equal(all.length, 115);
   for (const [lang, l] of Object.entries(LANGUAGES)) assert.ok(isVoice(l.voice) && l.voice.split('_')[1] === lang);
   assert.equal(voiceLabel('harika_te_stories_dramatic'), 'Harika, stories dramatic');
+});
+test('a word is one word, and a sentence is not', () => {
+  assert.ok(isWord('అమ్మ', 'te'));
+  for (const bad of ['అమ్మ రా', 'అమ్మ.', 'hello', '']) assert.ok(!isWord(bad, 'te'), bad);
+});
+test('only the start of a long page is translated, in whole sentences', () => {
+  const text = passage(parse('అమ్మ పిలుస్తోంది. ఇంటికి రా.\n'.repeat(60), 'te'));
+  assert.ok(text.length <= 500 && text.endsWith('.') && isPassage(text, 'te'));
+  assert.equal(passage(parse(LANGUAGES.te.sample, 'te')), LANGUAGES.te.sample);
+  for (const bad of ['', 'hello', 'అమ్మ '.repeat(400)]) assert.ok(!isPassage(bad, 'te'));
 });

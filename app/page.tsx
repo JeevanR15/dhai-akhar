@@ -1,13 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { shrink } from "@/lib/shrink";
 import { record, type Recording } from "@/lib/record";
+import { forgetBook, keep, kept, pagesIn, pictureOf } from "@/lib/book";
+import { cleanPage, type Block, type Look } from "@/lib/replace";
 import { BASE, LANG, canRead, carry } from "@/lib/engine.mjs";
 import { LANGUAGES } from "@/lib/languages.mjs";
 import { heardWords, readingParts } from "@/lib/listen.mjs";
 import { knownLetters, learn } from "@/lib/memory.mjs";
-import { MAX_TEXT, lesson, native, sentences, spoken, wordsIn } from "@/lib/reading.mjs";
+import { MAX_TEXT, lesson, native, passage, sentences, spoken, wordsIn } from "@/lib/reading.mjs";
 import { VOICES, voiceLabel } from "@/lib/voices.mjs";
 import { Arrow, Book, Camera, Dhai, Face, Mic, Next, Play, Smile, Stop, Tick } from "./art";
 
@@ -15,13 +17,16 @@ type Code = keyof typeof LANGUAGES;
 type Script = keyof typeof BASE;
 type Syllable = { t: string; r: string; parts: string[] };
 type Token = { w?: Syllable[]; p?: string };
-type Lesson = { doc: Token[]; total: number; half: number };
+type Lesson = { doc: Token[]; total: number };
+// A first visit: "ask" is the one question about language, "try" is the line and the Swap button, null is everything.
+type Guide = "ask" | "try" | null;
 type Sentence = { from: number; to: number; text: string };
 type Photo = { state: "busy" | "slow" | "failed" | "done"; text: string; id?: string };
+type Book = { name: string; pages: number; at: number };
 type Quiz = { words: boolean; list: Syllable[]; at: number; right: number; options: string[]; picked?: string };
 type Reading = { state: "asking" | "recording" | "checking" | "done" | "failed"; text: string };
 type Memory = Partial<Record<Code, Record<string, number>>>;
-type Saved = { lang: Code; from: Script | "en"; own: string; at: number; voices: Partial<Record<Code, string>>; memory: Memory };
+type Saved = { lang: Code; from: Script | "en"; own: string; at: number; voices: Partial<Record<Code, string>>; memory: Memory; guided?: boolean; given?: string[]; made?: boolean; book?: Book | null };
 
 const CODES = Object.keys(LANGUAGES) as Code[];
 const SCRIPTS: Record<Script, string> = {
@@ -33,10 +38,13 @@ const scriptOf = (lang: Code) => LANG[lang].s as Script;
 const SILENCE = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
 const SAVED = "dhai-akhar"; // the name of our note in the browser's own storage
 const SECONDS = 25;
+const SAMPLE_MEANS = "Mother is calling. Come home. The rice is hot. Eat.";
+const TRIES = 4; // swaps before a new visitor sees the other options
 const study = (text: string, lang: Code) => lesson(text, lang) as Lesson;
 const shuffle = <T,>(list: T[]) =>
   list.map((x) => [Math.random(), x] as const).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
 
+const plain = (text: string, lang: Code) => wordsIn(study(text, lang).doc).map(native).join(" ");
 const queueOf = (all: Syllable[], known: Set<string>) => all.flatMap((y, i) => (canRead(y, known) ? [] : [i]));
 
 export default function Home() {
@@ -45,7 +53,8 @@ export default function Home() {
   const [own, setOwn] = useState("");
   const [draft, setDraft] = useState("");
   const [note, setNote] = useState("");
-  const [step, setStep] = useState(() => study(LANGUAGES.te.sample, "te").half);
+  const [step, setStep] = useState(0);
+  const [guide, setGuide] = useState<Guide>("ask");
   const [heard, setHeard] = useState<number | null>(null);
   const [aloud, setAloud] = useState<Sentence | null>(null);
   const [voices, setVoices] = useState<Partial<Record<Code, string>>>({});
@@ -58,13 +67,26 @@ export default function Home() {
   const [partAt, setPartAt] = useState(0);
   const [memory, setMemory] = useState<Memory>({});
   const [start, setStart] = useState<Set<string>>(() => new Set()); // letters already known when this page was opened
+  const [given, setGiven] = useState<string[]>([]); // for a line written from the person's letters: all of its letters
+  const [made, setMade] = useState(false); // this line was written for the person, it isn't from their page
+  const [book, setBook] = useState<Book | null>(null);
+  const [look, setLook] = useState<Look | null>(null); // where the words go on the book page's picture
+  const [picture, setPicture] = useState(""); // the book page itself
+  const [plainText, setPlainText] = useState(false);
+  const page = useRef<HTMLDivElement>(null);
+  const [meaning, setMeaning] = useState("");
   const [loaded, setLoaded] = useState(false);
   const mic = useRef<Recording | null>(null);
+  const read = useRef(new Set<string>()); // sentences already shown on this visit, as plain words
   const wordLists = useRef(new Map<string, Promise<Syllable[][]>>());
   const sounds = useRef(new Map<string, Promise<string>>());
   const player = useRef<HTMLAudioElement | null>(null);
   const latest = useRef(0);
   const reading = useRef(0);
+  const bookFile = useRef<Blob | null>(null);
+  const forBook = useRef(false); // is the picture being read a page of the book, or a photo?
+  const onRead = useRef<(text: string, blocks: Block[]) => void>(() => {}); // what to do with the text when a picture has been read
+  const opened = useRef(0); // goes up each time a page is opened
   const box = useRef<HTMLTextAreaElement>(null);
 
   const { name, sample } = LANGUAGES[lang];
@@ -93,22 +115,39 @@ export default function Home() {
         setDraft(last.own);
         setVoices(last.voices);
         setMemory(last.memory);
-        open(last.own || LANGUAGES[last.lang].sample, last.lang, last.at, last.memory);
+        setGuide(last.guided ? "try" : null);
+        open(last.own || LANGUAGES[last.lang].sample, last.lang, last.at, last.memory, last.given);
+        setMade(!!last.made);
+        setBook(last.book ?? null);
+        if (last.book && !last.made) {
+          const { at } = last.book;
+          Promise.all([kept<{ text: string; look: Look }>(`look ${at}`), kept<Blob>(`sheet ${at}`)]).then(([saved, sheet]) => {
+            if (saved?.text !== last.own || !sheet) return setPhoto({ state: "failed", text: `Page ${at} hasn't been read yet.` });
+            showPicture(sheet);
+            setLook(saved.look);
+          });
+        }
       }
     } catch {} // blocked or damaged: start fresh
+    delete document.documentElement.dataset.back;
     setLoaded(true);
   }, []);
   const at = step ? queue[step - 1] + 1 : 0;
   useEffect(() => {
-    if (!loaded) return;
+    if (!loaded || guide === "ask") return;
     try {
-      localStorage.setItem(SAVED, JSON.stringify({ lang, from, own, at, voices, memory } satisfies Saved));
+      localStorage.setItem(SAVED, JSON.stringify({ lang, from, own, at, voices, memory, guided: guide === "try", given, made, book } satisfies Saved));
     } catch {}
-  }, [loaded, lang, from, own, at, voices, memory]);
+  }, [loaded, guide, lang, from, own, at, voices, memory, given, made, book]);
 
   // Show a page with its first `at` letters real, plus every letter this person knows.
-  function open(text: string, language: Code, at: number, mind = memory) {
-    const letters = knownLetters(mind[language]) as Set<string>;
+  function open(text: string, language: Code, at: number, mind = memory, given: string[] = []) {
+    const letters = new Set([...(knownLetters(mind[language]) as Set<string>), ...given]);
+    opened.current++;
+    for (const s of sentences(study(text, language).doc) as Sentence[]) read.current.add(plain(s.text, language));
+    setGiven(given);
+    setMade(false);
+    setMeaning("");
     const page = (wordsIn(study(text, language).doc) as Syllable[][]).flat();
     setStart(letters);
     setMarks({});
@@ -143,6 +182,7 @@ export default function Home() {
     setQuiz(null);
     setScore("");
     setStep(to);
+    if (to >= TRIES) setGuide((g) => (g === "try" ? null : g));
     setSpoke((s) => (s?.state === "done" || s?.state === "failed" ? null : s)); // the result has been read
     if (follow) requestAnimationFrame(() => document.querySelector(".line .new")?.scrollIntoView({ block: "nearest" }));
   }
@@ -155,7 +195,8 @@ export default function Home() {
     setDraft("");
     setNote("");
     forgetPhoto();
-    open(LANGUAGES[next].sample, next, study(LANGUAGES[next].sample, next).half);
+    closeBook();
+    open(LANGUAGES[next].sample, next, 0);
   }
 
   function readOwn() {
@@ -168,7 +209,14 @@ export default function Home() {
     setPhoto(null);
     hush();
     setOwn(text);
-    open(text, lang, 0);
+    if (book && look) { // a corrected page stays corrected, and in place if it still has the same lines
+      const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+      const fits = lines.length === look.rows.length + look.rest.length;
+      const next = fits ? { ...look, rows: look.rows.map((r, i) => ({ ...r, text: lines[i] })), rest: lines.slice(look.rows.length) } : null;
+      setLook(next);
+      if (next) keep(`look ${book.at}`, { text: lines.join("\n"), look: next });
+    }
+    open(text, lang, 0, memory, book ? given : []);
     scrollTo(0, 0);
   }
 
@@ -177,18 +225,109 @@ export default function Home() {
     setPhoto(null);
   }
 
-  async function sendPhoto(file: File) {
+  function choose(file: File) {
+    if (file.type === "application/pdf" || /\.pdf$/i.test(file.name)) return openBook(file);
+    onRead.current = (text) => {
+      closeBook();
+      setDraft(text);
+      setNote("");
+      setPhoto({ state: "done", text: "Compare this with your page and fix any wrong words. Then press “Read this page”." });
+      box.current?.focus();
+    };
+    forBook.current = false;
+    readPicture(() => shrink(file));
+  }
+
+  async function openBook(file: File) {
+    const turn = ++reading.current;
+    setPhoto({ state: "busy", text: "Opening the book…" });
+    try {
+      const pages = await pagesIn(file);
+      if (turn !== reading.current) return;
+      await forgetBook();
+      bookFile.current = file;
+      keep("file", file);
+      const next = { name: file.name.replace(/\.pdf$/i, ""), pages, at: 1 };
+      turnTo(1, next);
+      scrollTo(0, 0);
+    } catch (e) {
+      if (turn === reading.current) setPhoto({ state: "failed", text: (e as Error).message });
+    }
+  }
+
+  // Go to a page of the book. Only then is it read, and only once. Letters met on earlier pages stay real.
+  async function turnTo(page: number, which = book) {
+    if (!which || !(page >= 1 && page <= which.pages)) return;
+    hush();
+    const turn = ++reading.current, letters = [...met];
+    setBook({ ...which, at: page });
+    setLook(null);
+    const show = (text: string, look: Look | null, sheet?: Blob) => {
+      setPhoto(null);
+      setOwn(text);
+      setDraft(text);
+      setNote("");
+      if (sheet) showPicture(sheet);
+      setLook(look);
+      open(text, lang, 0, memory, letters);
+    };
+    const [saved, sheet] = await Promise.all([kept<{ text: string; look: Look }>(`look ${page}`), kept<Blob>(`sheet ${page}`)]);
+    if (turn !== reading.current) return;
+    if (saved && sheet) return show(saved.text, saved.look, sheet);
+    showPicture(null);
+    let original: Blob;
+    onRead.current = async (_, blocks) => {
+      const now = reading.current;
+      try {
+        const { look, clean } = await cleanPage(original, blocks, lang);
+        if (now !== reading.current) return;
+        const text = [...look.rows.map((r) => r.text), ...look.rest].join("\n");
+        keep(`look ${page}`, { text, look });
+        keep(`sheet ${page}`, clean);
+        show(text, look, clean);
+      } catch (e) {
+        if (now === reading.current) setPhoto({ state: "failed", text: (e as Error).message });
+      }
+    };
+    forBook.current = true;
+    readPicture(async () => {
+      bookFile.current ??= (await kept<Blob>("file")) ?? null;
+      if (!bookFile.current) throw new Error("The book is no longer in this browser. Open the PDF again.");
+      original = await pictureOf(bookFile.current, page);
+      showPicture(original); // the real page is there at once, and its words change when they have been read
+      return original;
+    });
+  }
+
+  function showPicture(sheet: Blob | null) {
+    setPicture((old) => {
+      if (old) URL.revokeObjectURL(old);
+      return sheet ? URL.createObjectURL(sheet) : "";
+    });
+  }
+
+  function closeBook() {
+    if (!book) return;
+    setLook(null);
+    showPicture(null);
+    bookFile.current = null;
+    setBook(null);
+    forgetBook();
+  }
+
+  // Send a picture of a page to be read. onRead gets the text.
+  async function readPicture(picture: () => Promise<Blob>) {
     const turn = ++reading.current;
     const show = (p: Photo) => turn === reading.current && setPhoto(p);
-    show({ state: "busy", text: "Getting the photo ready…" });
+    show({ state: "busy", text: "Getting the page ready…" });
     try {
       const form = new FormData();
-      form.set("photo", await shrink(file), "page.jpg");
+      form.set("photo", await picture(), "page.jpg");
       form.set("lang", lang);
       if (turn !== reading.current) return;
-      show({ state: "busy", text: "Sending the photo…" });
+      show({ state: "busy", text: "Sending the page…" });
       const res = await fetch("/api/page", { method: "POST", body: form }).catch(() => {
-        throw new Error("You seem to be offline. Choose the photo again when you're back.");
+        throw new Error("You seem to be offline. Try again when you're back.");
       });
       const data = await res.json().catch(() => null);
       if (!res.ok || !data?.id) throw new Error(data?.error ?? "The photo couldn't be sent. Try again.");
@@ -211,11 +350,11 @@ export default function Home() {
       if (turn !== reading.current) return;
       if (data?.state === "failed") return setPhoto({ state: "failed", text: data.error });
       if (data?.state === "done") {
-        setDraft(data.text);
-        setNote("");
-        setPhoto({ state: "done", text: "Compare this with your page and fix any wrong words. Then press “Read this page”." });
-        box.current?.focus();
-        return;
+        return onRead.current(data.text, data.blocks);
+      }
+      if (data?.state === "empty") {
+        if (!forBook.current) return setPhoto({ state: "failed", text: data.error });
+        return setPhoto({ state: "done", text: `There is no ${name} to read on this page.` });
       }
     }
   }
@@ -407,27 +546,78 @@ export default function Home() {
     setQuiz(ask(false, shuffle(choices).slice(0, 5), 0, 0, pool.current));
   }
 
-  // Common words that are not on this page, made only of letters the person has met.
-  async function startWords() {
-    hush();
-    setScore("Finding words…");
+  const met = new Set([...known, ...given, ...real.flatMap((y) => y.parts)]); // every letter the person has seen for real
+
+  // Common words, and the ones among them that use only letters the person has met and are not on this page.
+  async function readable() {
     let list = wordLists.current.get(lang);
     if (!list) {
       list = fetch(`/words/${lang}.json`).then((r) => r.json()).then((all: string[]) => all.flatMap((w) => wordsIn(study(w, lang).doc) as Syllable[][]));
       wordLists.current.set(lang, list);
+      list.catch(() => wordLists.current.delete(lang));
     }
+    const all = (await list).map((w) => ({ t: native(w), r: spoken(w), parts: w.flatMap((y) => y.parts) }));
+    const here = new Set(words.map(native));
+    return { all, ready: all.filter((w) => canRead(w, met) && !here.has(w.t)) };
+  }
+
+  // Common words that are not on this page, made only of letters the person has met.
+  async function startWords() {
+    hush();
+    setScore("Finding words…");
     try {
-      const all = (await list).map((w) => ({ t: native(w), r: spoken(w), parts: w.flatMap((y) => y.parts) }));
-      const met = new Set([...known, ...real.flatMap((y) => y.parts)]), here = new Set(words.map(native));
-      const ready = all.filter((w) => canRead(w, met) && !here.has(w.t));
+      const { all, ready } = await readable();
       if (ready.length < 3) return setScore("There aren't enough letters for new words yet. Swap in more of the page first.");
       setScore("");
       pool.current = all.map((w) => w.r);
       setQuiz(ask(true, shuffle(ready).slice(0, 5), 0, 0, pool.current));
     } catch {
-      wordLists.current.delete(lang);
       setScore("The words didn't load. Check your connection and try again.");
     }
+  }
+
+  // A line nobody has seen before, made only of letters the person has met. Every letter is checked here.
+  async function newLine() {
+    hush();
+    const turn = latest.current;
+    setQuiz(null);
+    setScore("Writing a line…");
+    try {
+      const { ready } = await readable();
+      const use = shuffle([...new Set([...ready.map((w) => w.t), ...words.filter((w) => w.every((y) => canRead(y, met))).map(native)])]).slice(0, 60);
+      if (use.length < 6) return setScore("There aren't enough letters for a new line yet. Swap in more of the page first.");
+      const res = await fetch("/api/line", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ lang, words: use }),
+      });
+      const data = await res.json().catch(() => null);
+      if (turn !== latest.current) return;
+      if (!res.ok || !data) throw new Error(data?.error);
+      const text = (data.lines as string[]).find((l) => !read.current.has(plain(l, lang)) && (wordsIn(study(l, lang).doc) as Syllable[][]).flat().every((y) => canRead(y, met)));
+      if (!text) return setScore("No good line came out this time. Try once more.");
+      setOwn(text);
+      open(text, lang, 0, memory, [...met]);
+      setMade(true);
+      setLook(null);
+      scrollTo(0, 0);
+    } catch (e) {
+      if (turn === latest.current) setScore((e as Error).message || "A new line couldn't be written. Check your connection and try again.");
+    }
+  }
+
+  async function explain() {
+    if (!own) return setMeaning(SAMPLE_MEANS);
+    const text = passage(doc), page = opened.current;
+    setMeaning("Finding the meaning…");
+    const res = await fetch("/api/meaning", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ lang, text }),
+    }).catch(() => null);
+    const data = await res?.json().catch(() => null);
+    if (page !== opened.current) return; // another page was opened while we waited
+    setMeaning(data?.meaning ?? data?.error ?? "The meaning didn't load. Check your connection and try again.");
   }
 
   function pick(q: Quiz, picked: string) {
@@ -456,6 +646,44 @@ export default function Home() {
     else if (line.length) line[line.length - 1].tail += d.p;
     else line.push({ first: 0, tail: d.p! });
   }
+  // The same words again, but line by line as printed, for the picture of a book page.
+  type Bit = { word?: number; first: number; p?: string };
+  const printed: Bit[][] = [[]];
+  let nth = 0, before = 0;
+  for (const d of doc) {
+    if (d.w) {
+      printed.at(-1)!.push({ word: nth++, first: before });
+      before += d.w.length;
+    } else if (d.p === "\n") printed.push([]);
+    else printed.at(-1)!.push({ first: 0, p: d.p });
+  }
+  const onPage = !!book && !!look && !!picture && !made && !photo && printed.length >= look.rows.length;
+  const inPlace = onPage && !plainText;
+  const wordsPlaced = onPage ? printed.slice(0, look.rows.length).flat().filter((b) => b.word !== undefined).length : 0;
+  // Squeeze a line that is wider than the space it had.
+  useLayoutEffect(() => {
+    if (!inPlace) return;
+    const fit = () => page.current?.querySelectorAll<HTMLElement>(".row").forEach((el) => {
+      const inner = el.firstElementChild as HTMLElement, room = el.clientWidth;
+      inner.style.transform = "none";
+      const ratio = Math.min(1, room / inner.offsetWidth);
+      inner.style.transform = ratio < 1 ? `scaleX(${ratio})` : "none";
+    });
+    fit();
+    document.fonts.ready.then(fit);
+  }, [inPlace, look, step, from, start]);
+
+  const wordButton = (word: number, first: number) => (
+    <button aria-pressed={heard === word} className={marks[word] === undefined ? "" : marks[word] ? "got" : "again"}
+      aria-label={`Hear ${spoken(words[word])}${marks[word] === undefined ? "" : marks[word] ? ", read" : ", try again"}`} onClick={() => hear(word)}>
+      {words[word].map((y, k) =>
+        !waiting.has(first + k)
+          ? <b key={k} lang={lang} className={first + k === queue[step - 1] ? "new" : ""}>{y.t}</b>
+          : <i key={k} className={from === "en" ? "" : "script"}>{seen(y)}</i>,
+      )}
+    </button>
+  );
+
   const long = words.length > 25;
   const marked = aloud ?? (busy && parts.length > 1 ? part : null); // the words being played or read right now
   const inside = (word: number) => !!marked && word >= marked.from && word < marked.to;
@@ -466,21 +694,46 @@ export default function Home() {
     </optgroup>
   );
 
+  const title = (
+    <>
+      <h1><Dhai /><span className="sr" lang="hi">ढाई</span> AKHAR</h1>
+      <p className="tag">Read the language you already speak</p>
+    </>
+  );
+
+  if (guide === "ask") {
+    return (
+      <main>
+        <section className="sheet welcome">
+          <header>{title}</header>
+          <h2>Which language do you speak?</h2>
+          <p>Pick one you understand, even if you can't read its letters.</p>
+          <div className="langs">
+            {CODES.map((l) => <button key={l} className="act" onClick={() => { setGuide("try"); speakLanguage(l); scrollTo(0, 0); }}>{LANGUAGES[l].name}</button>)}
+          </div>
+        </section>
+      </main>
+    );
+  }
+
   return (
     <main>
-      <section className="sheet read" id="read">
+      <section className={book ? "sheet read reading" : "sheet read"} id="read">
         <nav aria-label="On this page">
           <Smile />
-          <a className="on" href="#read"><Book />Read</a>
-          <a href="#own"><Camera />Your page</a>
-          <a href="#check"><Tick />Check</a>
-          <a className="cta" href="#own"><Camera />Use a photo of your page</a>
+          {guide ? <button className="link cta" onClick={() => setGuide(null)}>Show everything</button> : (
+            <>
+              <a className="on" href="#read"><Book />Read</a>
+              <a href="#own"><Camera />Your page</a>
+              <a href="#check"><Tick />Check</a>
+              <a className="cta" href="#own"><Camera />Use your own page or book</a>
+            </>
+          )}
         </nav>
 
         <header>
-          <h1><Dhai /><span className="sr" lang="hi">ढाई</span> AKHAR</h1>
-          <p className="tag">Read the language you already speak</p>
-          <div className="note speak">
+          {title}
+          {!guide && <><div className="note speak">
             <label htmlFor="lang">I speak</label>
             <select id="lang" value={lang} onChange={(e) => speakLanguage(e.target.value as Code)}>
               {CODES.map((l) => <option key={l} value={l}>{LANGUAGES[l].name}</option>)}
@@ -496,22 +749,43 @@ export default function Home() {
               ))}
             </select>
             <Arrow />
-          </div>
+          </div></>}
         </header>
 
-        <div className="desk">
+        {book && (
+          <div className="book">
+            <p><Book /> {book.name}</p>
+            <button className="link" onClick={() => { hush(); forgetPhoto(); closeBook(); setOwn(""); setDraft(""); open(sample, lang, 0); }}>Close book</button>
+            <div>
+              <button className="plain before" aria-label="Page before" disabled={book.at === 1} onClick={() => turnTo(book.at - 1)}><Next /></button>
+              <label>Page <input type="number" key={book.at} inputMode="numeric" min={1} max={book.pages} defaultValue={book.at}
+                onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                onBlur={(e) => { if (+e.target.value !== book.at) turnTo(Math.min(book.pages, Math.max(1, Math.round(+e.target.value) || 1))); }} /> of {book.pages}</label>
+              <button className="act" aria-label="Next page" disabled={book.at === book.pages} onClick={() => turnTo(book.at + 1)}><Next /></button>
+            </div>
+          </div>
+        )}
+
+        {book && photo ? (
+          <div className="turning" aria-live="polite">
+            <p>{photo.text}</p>
+            {photo.state === "failed" && <button className="act" onClick={() => turnTo(book.at)}>Read this page</button>}
+            {photo.state === "slow" && <button className="act" onClick={() => waitForPage(photo.id!)}>Keep waiting</button>}
+            {picture && <img src={picture} alt={`Page ${book.at} of ${book.name}`} />}
+          </div>
+        ) : <><div className="desk">
           <div className={aloud || spoke ? "listen on" : "listen"}>
             <div className="buttons">
             <button className="play" onClick={playAll}>
               <span>{aloud ? <Stop /> : <Play />}</span>{aloud ? "Stop" : "Play all"}
             </button>
-            <button className={spoke?.state === "recording" ? "play live" : "play"} disabled={spoke?.state === "asking" || spoke?.state === "checking"}
+            {!guide && <button className={spoke?.state === "recording" ? "play live" : "play"} disabled={spoke?.state === "asking" || spoke?.state === "checking"}
               onClick={() => readAloud(spoke?.state === "done" && !again ? (more ? partAt + 1 : 0) : partAt)}>
               <span>{spoke?.state === "recording" ? <Stop /> : <Mic />}</span>
               {spoke?.state === "recording" ? "Done" : spoke?.state === "checking" ? "Checking" : again ? "Try again" : spoke?.state === "done" && more ? "Next part" : "Read aloud"}
-            </button>
+            </button>}
             </div>
-            <div className="said" aria-live="polite">
+            {!guide && <><div className="said" aria-live="polite">
               {spoke?.state === "recording" ? <p>Read {parts.length > 1 ? "the marked part" : "the page"} out loud, then press Done. {spoke.text} seconds left.</p>
                 : <p>{spoke?.text ?? "Your voice goes to Sarvam to be checked. We don't keep it."}</p>}
               {again && more && <button className="plain" onClick={() => readAloud(partAt + 1)}>Skip to the next part</button>}
@@ -526,83 +800,117 @@ export default function Home() {
                   [...VOICES[l].narration, ...VOICES[l].conversation],
                 ))}
               </select>
-            </div>
+            </div></>}
           </div>
 
           <div className="text">
-            <p className={long ? "line long" : "line"}>
-              {line.map(({ word, first, tail, end }, i) => (
+            {onPage && (
+              <p className="views">
+                <button className="link" onClick={() => setPlainText(!plainText)}>{plainText ? "Show the page" : "Show only the words, bigger"}</button>
+              </p>
+            )}
+            {inPlace && (
+              <div className="paper line" ref={page} style={{ aspectRatio: `1 / ${look.ratio}` }}>
+                <img src={picture} alt={`Page ${book.at} of ${book.name}`} />
+                {look.rows.map((r, i) => (
+                  <div key={i} className={r.middle ? "row middle" : "row"} style={{
+                    left: `${(r.middle ? r.x + r.w / 2 - r.room / 2 : r.x) * 100}%`, width: `${r.room * 100}%`, top: `${r.y * 100}%`, height: `${r.h * 100}%`,
+                    fontSize: `${r.size * 92}cqw`, color: r.color,
+                  }}>
+                    <span>{printed[i].map((bit, k) => bit.word === undefined ? <span key={k}>{bit.p}</span>
+                      : <span key={k} className={inside(bit.word) ? "aloud" : ""}>{wordButton(bit.word, bit.first)}</span>)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+            {inPlace && look.rest.length > 0 && <p className="views">{look.rows.length ? "Some words sit on a picture, so they are listed here:" : "These words are spread over a picture, so they are listed here:"}</p>}
+            {(!inPlace || look.rest.length > 0) && <p className={long || inPlace ? "line long" : "line"}>
+              {line.filter((l) => !inPlace || (l.word ?? 0) >= wordsPlaced).map(({ word, first, tail, end }, i) => (
                 <span key={i}>
                   <span className={word !== undefined && inside(word) ? "keep aloud" : "keep"}>
-                    {word !== undefined && (
-                      <button aria-pressed={heard === word} className={marks[word] === undefined ? "" : marks[word] ? "got" : "again"}
-                        aria-label={`Hear ${spoken(words[word])}${marks[word] === undefined ? "" : marks[word] ? ", read" : ", try again"}`} onClick={() => hear(word)}>
-                        {words[word].map((y, k) =>
-                          !waiting.has(first + k)
-                            ? <b key={k} lang={lang} className={first + k === queue[step - 1] ? "new" : ""}>{y.t}</b>
-                            : <i key={k} className={from === "en" ? "" : "script"}>{seen(y)}</i>,
-                        )}
-                      </button>
-                    )}
+                    {word !== undefined && wordButton(word, first)}
                     {tail}
                   </span>{" "}
                   {end && <br />}
                 </span>
               ))}
-            </p>
+            </p>}
             <p className="hint" aria-live="polite">
               {heard !== null ? (
                 <><strong>{spoken(words[heard])}</strong> <b lang={lang}>{native(words[heard])}</b> {status}</>
-              ) : status || <><i>Thin red</i> is how it sounds. <b>Bold blue</b> is the real letter. Tap any word to hear it.</>}
+              ) : status || (!guide ? <><i>Thin red</i> is how it sounds. <b>Bold blue</b> is the real letter. Tap any word to hear it.</>
+                : !newest ? <>This is {name}, in letters you can already read. Say it out loud, then press <b>Swap next letter</b>.</>
+                : <><b lang={lang}>{newest.t}</b> is the real letter for “{newest.r}”. The words haven't changed. Swap another.</>)}
             </p>
-          </div>
-
-          <div className="snap" aria-live="polite">
-            {quiz ? <p>Can you read it now?</p> : !newest ? <p>{real.length ? "The bold letters are ones you know. Swap in the next one." : "No real letters yet. Read the page aloud first."}</p> : (
-              <><b lang={lang}>{newest.t}</b><i>{newest.r}</i>{from !== "en" && <small>{seen(newest)}</small>}</>
+            {!guide && (meaning
+              ? <p className="means" aria-live="polite">{meaning}</p>
+              : <p className="means"><button className="link" onClick={explain}>What does it mean?</button></p>)}
+            {!waiting.size && (
+              <div className="done" aria-live="polite">
+                <p>{made ? "A new line, using only letters you have met. Can you read it aloud?" : `That's the whole ${own ? "page" : "line"} in real ${name} letters.`}</p>
+                {book && made && <button className="act" onClick={() => turnTo(book.at)}><Book />Back to page {book.at}</button>}
+                {book && !made && book.at < book.pages && <button className="act" onClick={() => turnTo(book.at + 1)}><Book />Next page</button>}
+                <button className="act" onClick={newLine}><Book />{made ? "Another new line" : "Give me a new line"}</button>
+                {!book && <a className="act" href="#own"><Camera />Try a page of your own</a>}
+                <p className="small">{score && !quiz ? score : made ? "Sarvam 105B wrote this line, so it may sound a little odd." : ""}</p>
+              </div>
             )}
           </div>
+
+          {(!guide || newest) && <div className="snap" aria-live="polite">
+            {quiz ? <p>Can you read it now?</p> : !newest ? <p>{!waiting.size ? "You have met every letter on this page." : real.length ? "The bold letters are ones you know. Swap in the next one." : "No real letters yet. Read the page aloud first."}</p> : (
+              <><b lang={lang}>{newest.t}</b><i>{newest.r}</i>{from !== "en" && <small>{seen(newest)}</small>}</>
+            )}
+          </div>}
         </div>
 
-        <div className="bar">
-          <span className="mini" aria-hidden="true">
+        {queue.length > 0 && <div className={guide ? "bar only" : "bar"}>
+          {(!guide || newest) && <span className="mini" aria-hidden="true">
             {newest && !quiz ? <><b lang={lang}>{newest.t}</b><i>{newest.r}</i></> : "No new letter"}
-          </span>
+          </span>}
           <button className="next" disabled={step === queue.length} onClick={() => go(step + 1, true)}><span><Next /></span>Swap next letter</button>
-          <button className="back" disabled={step === 0} onClick={() => go(step - 1, true)}>Back</button>
+          {!guide && <><button className="back" disabled={step === 0} onClick={() => go(step - 1, true)}>Back</button>
           <input type="range" min={0} max={queue.length} value={step} aria-label="Real letters, from left to right" onChange={(e) => go(+e.target.value)} />
-          <p className="tag">{!waiting.size ? "All letters are real" : `${real.length} of ${all.length} letters`}</p>
-        </div>
+          <p className="tag">{!waiting.size ? "All real" : `${real.length} of ${all.length} letters`}</p></>}
+        </div>}</>}
       </section>
 
-      <section className="sheet own" id="own">
+      {!guide && <><section className="sheet own" id="own">
         <h2>Your own page</h2>
         <div className="card">
-          <p>Take a photo of a printed {name} page.</p>
-          <label className="act photo" aria-disabled={photo?.state === "busy"}>
-            <Camera />Photo of a page
-            <input type="file" accept="image/*" disabled={photo?.state === "busy"} onChange={(e) => {
+          <p>Read a printed {name} page, or a whole book saved as a PDF.</p>
+          <label className="act photo snapit" aria-disabled={photo?.state === "busy"}>
+            <Camera />Take a photo
+            <input type="file" accept="image/*" capture="environment" disabled={photo?.state === "busy"} onChange={(e) => {
               const file = e.target.files?.[0];
               e.target.value = "";
-              if (file) sendPhoto(file);
+              if (file) choose(file);
             }} />
           </label>
-          {photo?.state === "busy" && <button className="plain" onClick={forgetPhoto}>Cancel</button>}
-          {photo?.state === "slow" && <button className="plain" onClick={() => waitForPage(photo.id!)}>Keep waiting</button>}
+          <label className="act photo" aria-disabled={photo?.state === "busy"}>
+            <Book />Choose a photo or PDF
+            <input type="file" accept="image/*,application/pdf" disabled={photo?.state === "busy"} onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (file) choose(file);
+            }} />
+          </label>
+          {!book && photo?.state === "busy" && <button className="plain" onClick={forgetPhoto}>Cancel</button>}
+          {!book && photo?.state === "slow" && <button className="plain" onClick={() => waitForPage(photo.id!)}>Keep waiting</button>}
           <p className="small" aria-live="polite">
-            {photo?.text ?? "Your photo goes to Sarvam to be read. We don't keep a copy. Words you play are sent too, so they can be spoken."}
+            {(!book && photo?.text) || "Your photo, or the book page you turn to, goes to Sarvam to be read. We don't keep a copy, and the book itself stays on your device. Words you play or ask the meaning of are sent too."}
           </p>
         </div>
         <label htmlFor="text">Or paste {name} text here</label>
         <textarea ref={box} id="text" lang={lang} maxLength={MAX_TEXT} value={draft} onChange={(e) => setDraft(e.target.value)} />
         <button className="act" onClick={readOwn}>Read this page</button>
         {own && (
-          <button className="plain" onClick={() => { hush(); setOwn(""); setDraft(""); setNote(""); open(sample, lang, study(sample, lang).half); }}>
+          <button className="plain" onClick={() => { hush(); closeBook(); setOwn(""); setDraft(""); setNote(""); open(sample, lang, 0); }}>
             Use the sample again
           </button>
         )}
         <p className="small" aria-live="polite">
-          {note || (own ? "Spellings in English letters are approximate." : "The sample means “Mother is calling. Come home. The rice is hot. Eat.” A native speaker hasn't checked the samples yet, and spellings in English letters are approximate.")}
+          {note || (own ? "Spellings in English letters are approximate." : "A native speaker hasn't checked the samples yet, and spellings in English letters are approximate.")}
         </p>
       </section>
 
@@ -644,6 +952,7 @@ export default function Home() {
             <div>
               <button className="act" onClick={startQuiz}><Tick />Check letters</button>
               <button className="act" onClick={startWords}><Book />Try new words</button>
+              <button className="act" onClick={newLine}><Book />Give me a new line</button>
             </div>
             {known.size > 0 && (
               <p className="small">
@@ -653,7 +962,7 @@ export default function Home() {
             )}
           </>
         )}
-      </section>
+      </section></>}
     </main>
   );
 }

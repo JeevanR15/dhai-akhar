@@ -2,8 +2,10 @@
 // and a restart clears them. SARVAM_PAUSED=1 stops every paid call at once.
 const LIMITS = {
   speech: { visitor: 3000, everyone: 15000 }, // characters, about ₹2 for 1,000
-  photo: { visitor: 8, everyone: 40 },
+  photo: { visitor: 20, everyone: 100 }, // photos and book pages, ₹0.50 each
   listen: { visitor: 30, everyone: 150 }, // recordings, about ₹0.20 each
+  line: { visitor: 40, everyone: 400 }, // new practice lines, about ₹0.01 each
+  meaning: { visitor: 2500, everyone: 10000 }, // characters, about ₹2 for 1,000
 };
 let day = "";
 const used = new Map<string, number>();

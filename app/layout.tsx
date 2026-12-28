@@ -29,8 +29,12 @@ export const viewport: Viewport = { themeColor: "#ede3c8" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={fonts}>
-      <body>{children}</body>
+    <html lang="en" className={fonts} suppressHydrationWarning>
+      <body>
+        {/* Someone who has been here before skips the first question. This hides it before the page is drawn. */}
+        <script dangerouslySetInnerHTML={{ __html: 'try{if(localStorage.getItem("dhai-akhar"))document.documentElement.dataset.back=""}catch{}' }} />
+        {children}
+      </body>
     </html>
   );
 }

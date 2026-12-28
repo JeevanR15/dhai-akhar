@@ -66,6 +66,7 @@ nav a:focus-visible { outline-offset: -4px; }
 nav .on { background: var(--burgundy); color: var(--cream); }
 nav a:not(.on):hover { text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 2px; }
 nav .cta { margin: 5px 5px 5px auto; border: 2px solid var(--burgundy); }
+nav .link { border: 0; padding: 0 16px; font-size: 20px; }
 
 /* The name, with a sticky note on each side */
 header {
@@ -91,6 +92,52 @@ header .tag::before { content: ""; width: 11px; height: 11px; border-radius: 50%
 .speak > svg { left: calc(100% + 5px); }
 .know > svg { right: calc(100% + 5px); scale: -1 1; }
 
+/* The first visit: one question, then one line */
+html[data-back] .welcome { visibility: hidden; }
+.welcome { grid-column: 1 / -1; min-height: calc(100vh - 44px); min-height: calc(100dvh - 44px); padding: 0 20px 40px; text-align: center; }
+.welcome header { display: flex; flex-direction: column; align-items: center; padding-top: clamp(20px, 6vh, 64px); }
+.welcome h2 { margin: clamp(28px, 7vh, 72px) 0 10px; }
+.sheet.welcome > p { margin-inline: auto; }
+.langs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; max-width: 860px; margin: 22px auto 0; }
+.langs .act { justify-content: center; margin: 0; min-height: 64px; font-size: 25px; }
+.means { margin: 4px 0 0; min-height: 44px; text-align: center; font-size: 21px; }
+.long ~ .means { text-align: left; }
+.done .small { font-size: 18px; margin-top: 8px; }
+.text:has(> .line:not(.long)) .done .small { margin-inline: auto; }
+.done { margin-top: 10px; text-align: center; }
+.done p { margin: 0; font-size: 21px; }
+.done .act { text-decoration: none; }
+.long ~ .done { text-align: left; }
+
+/* A whole book: which page you are on, and the way to the next one */
+.book { margin: 18px 32px 0; padding: 4px 8px 4px 16px; background: var(--paper); border: 2px solid var(--navy); display: flex; align-items: center; gap: 4px 18px; }
+.book p { margin: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.book p svg { width: 18px; height: 18px; vertical-align: -3px; margin-right: 4px; }
+.book div { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+.book .plain, .book .act { margin: 0; min-height: 46px; width: 54px; padding: 0; display: grid; place-items: center; }
+.book .plain svg { width: 20px; height: 20px; }
+.before svg { rotate: 180deg; }
+.book input { width: 66px; min-height: 44px; padding: 2px 6px; border: 2px solid var(--burgundy); border-radius: 0; background: var(--sheet); color: inherit; font: inherit; text-align: center; }
+.act:disabled { background: var(--off); }
+.plain:disabled { color: var(--off); border-color: #d5c9b4; background: var(--paper); }
+.turning img { display: block; width: min(100%, 820px); margin: 14px auto 0; border: 1px solid var(--rule); }
+/* The page of a book as it was printed, with other letters where its words were */
+.paper { position: relative; container-type: inline-size; width: 100%; border: 1px solid var(--rule); }
+.paper img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.row { position: absolute; display: flex; align-items: center; line-height: 1; white-space: nowrap; font-weight: 600; }
+.row > span { flex: none; transform-origin: left center; white-space: pre; }
+.row.middle { justify-content: center; }
+.row.middle > span { transform-origin: center; }
+.paper.line { font-size: inherit; line-height: 1; text-align: left; text-wrap: nowrap; }
+.paper.line button { white-space: pre; }
+.paper.line i { color: inherit; font-size: 1em; line-height: 1; }
+.paper.line .new { box-shadow: none; }
+.views { margin: 0 0 8px; text-align: center; }
+.turning { margin: 0 auto auto; padding: 24px; text-align: center; font-size: 23px; }
+.turning p { margin: 0 0 10px; }
+.snapit { display: none; }
+@media (pointer: coarse) { .snapit { display: inline-flex; } }
+
 /* The page itself, with Play on one side and the newest letter on the other */
 .desk {
   display: grid; grid-template-columns: 178px minmax(0, 1fr) 178px; gap: clamp(20px, 3.4vw, 56px);
@@ -110,7 +157,7 @@ header .tag::before { content: ""; width: 11px; height: 11px; border-radius: 50%
 .said { margin: 10px 0 0; font-size: 18px; line-height: 1.25; }
 .said p { margin: 0; }
 .said .plain { width: 100%; padding: 4px 8px; font-size: 19px; }
-.play:hover:enabled, .next:hover:enabled, .act:hover { background: var(--navy); }
+.play:hover:enabled, .next:hover:enabled, .act:hover:not(:disabled) { background: var(--navy); }
 .play.live, .play.live:hover { background: var(--navy); }
 .play.live span { background: var(--burgundy); }
 .voice { position: relative; margin-top: 14px; z-index: 0; }
@@ -163,6 +210,7 @@ header .tag::before { content: ""; width: 11px; height: 11px; border-radius: 50%
 .back:hover:enabled, .plain:hover { background: var(--tint); }
 .back:disabled { color: var(--off); border-color: #d5c9b4; }
 .bar p { margin: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bar.only { display: flex; justify-content: center; }
 .mini { display: none; }
 input[type="range"] { appearance: none; background: none; flex: 1; min-width: 90px; height: 48px; margin: 0 8px; cursor: pointer; }
 input[type="range"]::-webkit-slider-runnable-track { height: 4px; background: var(--burgundy); }
@@ -230,7 +278,10 @@ textarea {
   nav { min-height: 46px; }
   nav > svg { width: 26px; height: 26px; margin: auto 9px; }
   nav a { padding: 0 12px; gap: 6px; font-size: 19px; }
-  nav .cta { display: none; }
+  nav a.cta { display: none; }
+  .langs { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .langs .act { min-height: 58px; font-size: 23px; padding: 6px 10px; }
+  .welcome { min-height: calc(100vh - 16px); min-height: calc(100dvh - 16px); padding: 0 14px 24px; }
   header { grid-template-columns: 0.86fr 1.14fr; gap: 0 10px; padding: 12px 12px 0; }
   h1 { grid-area: 1 / 1 / 2 / 3; font-size: clamp(62px, 20vw, 104px); }
   header .tag { grid-area: 2 / 1 / 3 / 3; font-size: 19px; margin-top: 8px; gap: 7px; }
@@ -239,10 +290,16 @@ textarea {
   .know { grid-column: 2; }
   .note label { font-size: 18px; line-height: 1.2; }
   .note > svg { display: none; }
+  .book { margin: 12px 12px 0; padding: 0 6px 8px 10px; flex-wrap: wrap; gap: 0 8px; }
+  .book div { flex: 1 0 100%; justify-content: space-between; padding-right: 4px; }
+  .book .plain, .book .act { width: 72px; }
+  .reading h1, .reading header .tag { display: none; } /* room for the page itself */
+  .reading .note { margin-top: 0; }
   .desk { display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: 14px 12px 14px; margin-block: 0 auto; }
   /* The two buttons come first, then the text. The note and the voice wait below it, until something is playing. */
   .listen { display: contents; }
   .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .buttons:has(> :only-child) { grid-template-columns: minmax(0, 200px); justify-content: center; }
   .text { order: 1; }
   .said { order: 2; }
   .voice { order: 3; }
@@ -261,13 +318,16 @@ textarea {
   .line { margin-top: 12px; }
   .line:not(.long) { font-size: min(11vw, 70px); line-height: 1.45; }
   .hint { margin-top: 6px; font-size: 20px; line-height: 1.35; }
-  .bar { display: grid; grid-template-columns: 86px minmax(0, 1fr) auto; gap: 8px; padding: 10px 12px 6px; }
+  .bar:not(.only) { display: grid; grid-template-columns: 86px minmax(0, 1fr) auto; gap: 8px; padding: 10px 12px 6px; }
+  .bar { padding: 10px 12px 6px; }
+  .bar.only { padding-bottom: 12px; }
   .mini { grid-row: 1; width: auto; }
+  .only .mini { width: 86px; }
   .next { min-height: 56px; padding: 4px 6px 4px 4px; font-size: 21px; line-height: 1.05; gap: 9px; }
   .next span { width: 36px; align-self: stretch; height: auto; }
   .back { min-height: 56px; padding: 4px 11px; font-size: 21px; }
   .bar input { grid-column: 2 / 4; margin: 0 0 0 10px; width: calc(100% - 10px); }
-  .bar p { grid-row: 2; font-size: 16px; }
+  .bar p { grid-row: 2; font-size: 16px; white-space: normal; line-height: 1.1; }
   .own, .check { padding: 24px 16px 30px; }
   .card { padding: 20px 26px 28px 20px; }
 }

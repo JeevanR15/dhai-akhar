@@ -24,9 +24,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const text = pageText(blocks, lang);
     if (!text) {
       const { name } = LANGUAGES[lang as keyof typeof LANGUAGES];
-      return failed(`No ${name} text was found in that photo. Check the language at the top, or try a clearer photo.`);
+      return Response.json({ state: "empty", error: `No ${name} text was found on that page. Check the language at the top, or try a clearer picture.` });
     }
-    return Response.json({ state: "done", text });
+    // Where each piece of text sits, so a book page can be shown as it is with only its words changed.
+    const places = [...blocks].filter((b) => b.text && b.bbox_norm?.length === 4).sort((a, b) => (a.reading_order ?? 0) - (b.reading_order ?? 0))
+      .map((b) => ({ text: b.text, tag: b.layout_tag ?? "", box: b.bbox_norm }));
+    return Response.json({ state: "done", text, blocks: places });
   } catch (e) {
     console.error("[sarvam] page check failed", (e as { statusCode?: number }).statusCode ?? "", e instanceof Error ? e.message : "");
     return fail(502, "Checking the page didn't work.");

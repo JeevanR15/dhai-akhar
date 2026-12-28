@@ -17,7 +17,7 @@ export async function POST(request: Request) {
   if (photo.type !== "image/jpeg" || photo.size > MAX_BYTES) return fail(413, "That photo is too big. Try a smaller one.");
   if (paused()) return fail(503, "Reading photos is switched off right now. You can still paste text or use the sample.");
   if (!allow("photo", visitorOf(request))) {
-    return fail(429, "Today's limit for photos is used up. You can still paste text or use the sample.");
+    return fail(429, "Today's limit for new pages is used up. Pages you have already read still open, and you can paste text.");
   }
   try {
     const bytes = Buffer.from(await photo.arrayBuffer());
