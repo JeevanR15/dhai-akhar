@@ -26,7 +26,7 @@ type Book = { name: string; pages: number; at: number };
 type Quiz = { words: boolean; list: Syllable[]; at: number; right: number; options: string[]; picked?: string };
 type Reading = { state: "asking" | "recording" | "checking" | "done" | "failed"; text: string };
 type Memory = Partial<Record<Code, Record<string, number>>>;
-type Saved = { lang: Code; from: Script | "en"; own: string; at: number; voices: Partial<Record<Code, string>>; memory: Memory; guided?: boolean; given?: string[]; made?: boolean; book?: Book | null };
+type Saved = { lang: Code; from: Script | "en"; own: string; at: number; voices: Partial<Record<Code, string>>; memory: Memory; guided?: boolean; given?: string[]; made?: boolean; head?: boolean; book?: Book | null };
 
 const CODES = Object.keys(LANGUAGES) as Code[];
 const SCRIPTS: Record<Script, string> = {
@@ -66,8 +66,9 @@ export default function Home() {
   const [marks, setMarks] = useState<Record<number, boolean>>({});
   const [partAt, setPartAt] = useState(0);
   const [memory, setMemory] = useState<Memory>({});
-  const [start, setStart] = useState<Set<string>>(() => new Set()); // letters already known when this page was opened
-  const [given, setGiven] = useState<string[]>([]); // for a line written from the person's letters: all of its letters
+  const [start, setStart] = useState<Set<string>>(() => new Set()); // letters that are real before the first swap. Normally none
+  const [given, setGiven] = useState<string[]>([]); // letters met on earlier pages
+  const [head, setHead] = useState(false); // did the person ask to start with the letters they know?
   const [made, setMade] = useState(false); // this line was written for the person, it isn't from their page
   const [book, setBook] = useState<Book | null>(null);
   const [look, setLook] = useState<Look | null>(null); // where the words go on the book page's picture
@@ -116,7 +117,8 @@ export default function Home() {
         setVoices(last.voices);
         setMemory(last.memory);
         setGuide(last.guided ? "try" : null);
-        open(last.own || LANGUAGES[last.lang].sample, last.lang, last.at, last.memory, last.given);
+        open(last.own || LANGUAGES[last.lang].sample, last.lang, last.at, last.memory, last.given, !!(last.made || last.head));
+        setHead(!!last.head);
         setMade(!!last.made);
         setBook(last.book ?? null);
         if (last.book && !last.made) {
@@ -136,13 +138,14 @@ export default function Home() {
   useEffect(() => {
     if (!loaded || guide === "ask") return;
     try {
-      localStorage.setItem(SAVED, JSON.stringify({ lang, from, own, at, voices, memory, guided: guide === "try", given, made, book } satisfies Saved));
+      localStorage.setItem(SAVED, JSON.stringify({ lang, from, own, at, voices, memory, guided: guide === "try", given, made, head, book } satisfies Saved));
     } catch {}
-  }, [loaded, guide, lang, from, own, at, voices, memory, given, made, book]);
+  }, [loaded, guide, lang, from, own, at, voices, memory, given, made, head, book]);
 
-  // Show a page with its first `at` letters real, plus every letter this person knows.
-  function open(text: string, language: Code, at: number, mind = memory, given: string[] = []) {
-    const letters = new Set([...(knownLetters(mind[language]) as Set<string>), ...given]);
+  // Show a page with its first `at` letters real. Every page starts in letters the person can already read,
+  // unless they asked to begin with the ones they know.
+  function open(text: string, language: Code, at: number, mind = memory, given: string[] = [], withKnown = head) {
+    const letters = withKnown ? new Set([...(knownLetters(mind[language]) as Set<string>), ...given]) : new Set<string>();
     opened.current++;
     for (const s of sentences(study(text, language).doc) as Sentence[]) read.current.add(plain(s.text, language));
     setGiven(given);
@@ -255,7 +258,7 @@ export default function Home() {
     }
   }
 
-  // Go to a page of the book. Only then is it read, and only once. Letters met on earlier pages stay real.
+  // Go to a page of the book. Only then is it read, and only once. Letters met on earlier pages are remembered.
   async function turnTo(page: number, which = book) {
     if (!which || !(page >= 1 && page <= which.pages)) return;
     hush();
@@ -584,20 +587,24 @@ export default function Home() {
     setScore("Writing a line…");
     try {
       const { ready } = await readable();
-      const use = shuffle([...new Set([...ready.map((w) => w.t), ...words.filter((w) => w.every((y) => canRead(y, met))).map(native)])]).slice(0, 60);
-      if (use.length < 6) return setScore("There aren't enough letters for a new line yet. Swap in more of the page first.");
-      const res = await fetch("/api/line", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ lang, words: use }),
-      });
-      const data = await res.json().catch(() => null);
-      if (turn !== latest.current) return;
-      if (!res.ok || !data) throw new Error(data?.error);
-      const text = (data.lines as string[]).find((l) => !read.current.has(plain(l, lang)) && (wordsIn(study(l, lang).doc) as Syllable[][]).flat().every((y) => canRead(y, met)));
+      const readableWords = [...new Set([...ready.map((w) => w.t), ...words.filter((w) => w.every((y) => canRead(y, met))).map(native)])];
+      if (readableWords.length < 6) return setScore("There aren't enough letters for a new line yet. Swap in more of the page first.");
+      let text: string | undefined;
+      // Now and then every good line is one the person has already read, so ask up to three times.
+      for (let tries = 0; !text && tries < 3; tries++) {
+        const res = await fetch("/api/line", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ lang, words: shuffle(readableWords).slice(0, 60) }),
+        });
+        const data = await res.json().catch(() => null);
+        if (turn !== latest.current) return;
+        if (!res.ok || !data) throw new Error(data?.error);
+        text = (data.lines as string[]).find((l) => !read.current.has(plain(l, lang)) && (wordsIn(study(l, lang).doc) as Syllable[][]).flat().every((y) => canRead(y, met)));
+      }
       if (!text) return setScore("No good line came out this time. Try once more.");
       setOwn(text);
-      open(text, lang, 0, memory, [...met]);
+      open(text, lang, 0, memory, [...met], true);
       setMade(true);
       setLook(null);
       scrollTo(0, 0);
@@ -683,6 +690,14 @@ export default function Home() {
       )}
     </button>
   );
+
+  // Letters from earlier pages, and how many of them are on this one.
+  const learned = new Set([...known, ...given]), familiar = all.filter((y) => canRead(y, learned)).length;
+  function toggleHead() {
+    setHead(!head);
+    setStart(head ? new Set() : learned);
+    go(0);
+  }
 
   const long = words.length > 25;
   const marked = aloud ?? (busy && parts.length > 1 ? part : null); // the words being played or read right now
@@ -838,10 +853,13 @@ export default function Home() {
             <p className="hint" aria-live="polite">
               {heard !== null ? (
                 <><strong>{spoken(words[heard])}</strong> <b lang={lang}>{native(words[heard])}</b> {status}</>
-              ) : status || (!guide ? <><i>Thin red</i> is how it sounds. <b>Bold blue</b> is the real letter. Tap any word to hear it.</>
+              ) : status || (!guide ? <>{inPlace ? <>Thin letters show how it sounds. <b>Bold</b> ones are real.</> : <><i>Thin red</i> is how it sounds. <b>Bold blue</b> is the real letter.</>} Tap any word to hear it.</>
                 : !newest ? <>This is {name}, in letters you can already read. Say it out loud, then press <b>Swap next letter</b>.</>
                 : <><b lang={lang}>{newest.t}</b> is the real letter for “{newest.r}”. The words haven't changed. Swap another.</>)}
             </p>
+            {!guide && !made && step === 0 && familiar > 0 && (
+              <p className="means"><button className="link" onClick={toggleHead}>{head ? `Start in all ${from === "en" ? "English" : SCRIPTS[from]} letters` : "Start with the letters I already know"}</button></p>
+            )}
             {!guide && (meaning
               ? <p className="means" aria-live="polite">{meaning}</p>
               : <p className="means"><button className="link" onClick={explain}>What does it mean?</button></p>)}
@@ -956,7 +974,7 @@ export default function Home() {
             </div>
             {known.size > 0 && (
               <p className="small">
-                You know {known.size} {name} letters and signs. New pages start with them. This is saved only in this browser.{" "}
+                You know {known.size} {name} letters and signs. You can start any page with them. This is saved only in this browser.{" "}
                 <button className="link" onClick={startAgain}>Start again</button>
               </p>
             )}

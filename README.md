@@ -23,10 +23,10 @@ It is for people who speak the language, not for people learning it from zero.
 - **Ten languages:** Hindi, Marathi, Bengali, Gujarati, Punjabi, Odia, Tamil, Telugu, Kannada, Malayalam
 - **Swap letters** one at a time from left to right, or drag the slider
 - **Photo of a page:** on a phone, one button opens the camera. Or choose a picture you already have
-- **A whole book:** open a PDF and see the same page you gave, with only its words changed: same places, sizes and colours, with pictures and borders untouched. Turn the pages as you read. Letters you met on earlier pages stay real, and the book reopens where you stopped
+- **A whole book:** open a PDF and see the same page you gave, with only its words changed: same places, sizes and colours, with pictures and borders untouched. Turn the pages as you read. The book reopens where you stopped
 - **Play all** reads the whole page aloud and marks the sentence you are hearing. Or **tap any word** to hear only that one
 - **Read aloud:** read the page yourself, and the words we heard get a straight line. The rest get a wavy one, to try again
-- **It remembers your letters** in your browser, so new pages start with the ones you know
+- **It remembers your letters** in your browser, so you can choose to start a page with the ones you know
 - **New lines from your letters:** when you finish a page, Sarvam 105B writes a line you have never seen, using only words made of letters you have met. The app checks every letter before it shows one
 - **What does it mean?** shows a line in English
 - **New words:** check yourself on common words that were not on the page
