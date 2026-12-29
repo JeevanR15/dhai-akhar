@@ -99,7 +99,9 @@ export default function Home() {
   const queue = queueOf(all, start);
   const waiting = new Set(queue.slice(step));
   const real = all.filter((_, i) => !waiting.has(i));
-  const newest: Syllable | undefined = all[queue[step - 1]];
+  // A line written for the person starts fully real, so its last letter isn't a new one.
+  const newestAt = made && step === queue.length ? -1 : queue[step - 1] ?? -1;
+  const newest: Syllable | undefined = all[newestAt];
   const parts = useMemo(() => readingParts(doc), [doc]) as { from: number; to: number }[];
   const part = parts[Math.min(partAt, parts.length - 1)];
   const known = knownLetters(memory[lang]) as Set<string>;
@@ -117,7 +119,7 @@ export default function Home() {
         setVoices(last.voices);
         setMemory(last.memory);
         setGuide(last.guided ? "try" : null);
-        open(last.own || LANGUAGES[last.lang].sample, last.lang, last.at, last.memory, last.given, !!(last.made || last.head));
+        open(last.own || LANGUAGES[last.lang].sample, last.lang, last.at, last.memory, last.given, !!last.head);
         setHead(!!last.head);
         setMade(!!last.made);
         setBook(last.book ?? null);
@@ -604,7 +606,7 @@ export default function Home() {
       }
       if (!text) return setScore("No good line came out this time. Try once more.");
       setOwn(text);
-      open(text, lang, 0, memory, [...met], true);
+      open(text, lang, Infinity, memory, [...met], false); // every letter real, and Back brings the sounds in
       setMade(true);
       setLook(null);
       scrollTo(0, 0);
@@ -685,7 +687,7 @@ export default function Home() {
       aria-label={`Hear ${spoken(words[word])}${marks[word] === undefined ? "" : marks[word] ? ", read" : ", try again"}`} onClick={() => hear(word)}>
       {words[word].map((y, k) =>
         !waiting.has(first + k)
-          ? <b key={k} lang={lang} className={first + k === queue[step - 1] ? "new" : ""}>{y.t}</b>
+          ? <b key={k} lang={lang} className={first + k === newestAt ? "new" : ""}>{y.t}</b>
           : <i key={k} className={from === "en" ? "" : "script"}>{seen(y)}</i>,
       )}
     </button>
@@ -865,7 +867,7 @@ export default function Home() {
               : <p className="means"><button className="link" onClick={explain}>What does it mean?</button></p>)}
             {!waiting.size && (
               <div className="done" aria-live="polite">
-                <p>{made ? "A new line, using only letters you have met. Can you read it aloud?" : `That's the whole ${own ? "page" : "line"} in real ${name} letters.`}</p>
+                <p>{made ? "A new line, using only letters you have met. Can you read it aloud? If you get stuck, press Back." : `That's the whole ${own ? "page" : "line"} in real ${name} letters.`}</p>
                 {book && made && <button className="act" onClick={() => turnTo(book.at)}><Book />Back to page {book.at}</button>}
                 {book && !made && book.at < book.pages && <button className="act" onClick={() => turnTo(book.at + 1)}><Book />Next page</button>}
                 <button className="act" onClick={newLine}><Book />{made ? "Another new line" : "Give me a new line"}</button>
@@ -882,7 +884,7 @@ export default function Home() {
           </div>}
         </div>
 
-        {queue.length > 0 && <div className={guide ? "bar only" : "bar"}>
+        <div className={guide ? "bar only" : "bar"}>
           {(!guide || newest) && <span className="mini" aria-hidden="true">
             {newest && !quiz ? <><b lang={lang}>{newest.t}</b><i>{newest.r}</i></> : "No new letter"}
           </span>}
@@ -890,7 +892,7 @@ export default function Home() {
           {!guide && <><button className="back" disabled={step === 0} onClick={() => go(step - 1, true)}>Back</button>
           <input type="range" min={0} max={queue.length} value={step} aria-label="Real letters, from left to right" onChange={(e) => go(+e.target.value)} />
           <p className="tag">{!waiting.size ? "All real" : `${real.length} of ${all.length} letters`}</p></>}
-        </div>}</>}
+        </div></>}
       </section>
 
       {!guide && <><section className="sheet own" id="own">
