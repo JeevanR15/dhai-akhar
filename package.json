@@ -2,6 +2,7 @@
   "name": "dhai-akhar",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "scripts": {
     "copy-pdf": "node scripts/copy-pdf.mjs",
     "predev": "npm run copy-pdf",
